@@ -1,0 +1,52 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: finguard-core-api
+  config:
+    # IntelliJ 플러그인 없이도 루트 .env를 자동 로드 (루트/모듈 실행 경로 모두 대응)
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:finguard}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&rewriteBatchedStatements=true
+    username: ${DB_USERNAME:finguard}
+    password: ${DB_PASSWORD:finguard_local_pw}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 3000
+
+  jpa:
+    open-in-view: false # 핵심: API 응답 직렬화까지 DB 커넥션을 붙잡고 있는 OSIV 차단
+    hibernate:
+      ddl-auto: validate # Flyway가 스키마의 단일 진실 공급원(SSOT)
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc.time_zone: UTC
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+finguard:
+  security:
+    jwt-secret-key: ${JWT_SECRET_KEY}
+    access-token-ttl-ms: 1800000      # 30분
+    refresh-token-ttl-ms: 604800000   # 7일
+    aes-master-key: ${AES_MASTER_KEY}
+  external:
+    mock-card-base-url: ${MOCK_CARD_BASE_URL:http://localhost:8081}
+
+logging:
+  level:
+    org.hibernate.SQL: debug

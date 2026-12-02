@@ -1,0 +1,2 @@
+rootProject.name = 'finguard-ai'
+include 'core-api', 'mock-card-server'
