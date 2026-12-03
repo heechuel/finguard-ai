@@ -23,3 +23,8 @@
 - 외부 API 호출(`RestClient`)을 절대 `@Transactional` 메서드 안에 넣지 말 것 (DB 커넥션 고갈 방지).
 - 금액은 `long`/`Long`(`BIGINT`), 시각은 UTC `Instant`/`LocalDateTime`(`DATETIME(6)`), 상태는 `VARCHAR` + Java `Enum`을 사용한다.
 - 카드 식별 토큰 평문을 로그(`log.info` 등)나 API 응답에 절대 출력하지 않는다.
+
+## 5. 작업 컨텍스트 연속성
+- 새 대화를 시작하거나 현재 진행 상태를 확인할 때는 `docs/PROGRESS.md`를 먼저 읽어 이전 결정사항과 다음 작업을 이어간다.
+- 주요 마일스톤(기능 구현, 인프라 변경, 커밋 등)이 끝나면 `docs/PROGRESS.md`를 최신 상태로 갱신한다.
+
