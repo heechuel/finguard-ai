@@ -1,7 +1,7 @@
 # FinGuard AI — 프로젝트 진행 현황 (Memory & Handoff)
 
 > 새 대화를 시작할 때 이 문서를 먼저 확인해 현재 진행 상태와 로컬 환경 결정을 이어갑니다.  
-> 마지막 업데이트: 2026-12-03 (V1__init.sql 6개 테이블 DDL 작성 및 Flyway 검증 완료)
+> 마지막 업데이트: 2026-12-03 (6개 테이블 JPA 엔티티 매핑 및 Testcontainers `ddl-auto: validate` 검증 완료)
 
 ---
 
@@ -28,7 +28,7 @@
    - 브랜치: `main` → `origin/main` 추적 설정
    - 기준 커밋: `fbfeec7` (`chore: FinGuard AI 멀티모듈 초기 구조 및 인프라 설정`)
    - 커밋 제외 유지: `.env`, `.idea/`, `*.iml`, `.gradle/`, `build/`, `skills/`
-5. **1주차 6개 테이블 초기 스키마 DDL 작성 및 Flyway 적용 검증 (`V1__init.sql`)**
+5. **1주차 6개 테이블 초기 스키마 DDL 작성 및 Flyway 적용 검증 (`V1__init.sql`, 커밋 `41bba1e`)**
    - 파일: `core-api/src/main/resources/db/migration/V1__init.sql`
    - 6개 테이블: `users`, `card_connections`, `transactions`, `budgets`, `alerts`, `notification_retries`
    - 핵심 설계 포인트:
@@ -37,6 +37,17 @@
      - `transactions`: 배치 수집 멱등성용 `UNIQUE (card_connection_id, external_tx_id)`만 구성, **조회/집계용 복합·커버링 인덱스 미생성(3주차 Before 측정 보호)**
      - `notification_retries`: Kafka/RabbitMQ 없이 `@Async` + DB 재시도 스케줄러용 `(status, next_retry_at)` 인덱스 및 `(alert_id, channel)` 중복 발송 방지 유니크 제약
    - 로컬 MySQL(`finguard-mysql`, 포트 `3308`)에서 placeholder `flyway_schema_history` 초기화 후 `core-api` 기동으로 Flyway `V1` 마이그레이션 성공(`checksum: 434929319`), 6개 테이블·제약조건·인덱스·UTF-8 코멘트 정상 생성 검증 완료
+6. **6개 테이블 JPA 엔티티 매핑 및 Testcontainers(MySQL 8.0) 정합성 검증 완료**
+   - 공통 기반: `JpaAuditingConfig` (`@WebMvcTest` 슬라이스 테스트 분리를 위해 `@EnableJpaAuditing` 분리), `BaseTimeEntity` (UTC `Instant` `createdAt`/`updatedAt`)
+   - 6개 도메인 엔티티 + 12개 Enum 구현:
+     - `User` (`UserRole`, `UserStatus`)
+     - `CardConnection` (`CardCompany`, `CardConnectionStatus`) — 민감 정보 유출 방지를 위해 `@ToString` 금지
+     - `Transaction` (`TransactionCategory`, `TransactionStatus`) — `V1` 성능 실험 보호를 위해 복합/커버링 `@Index` 미선언
+     - `Budget` (`BudgetCategory`) — 한도/임계치 도메인 불변식 검증 포함
+     - `Alert` (`AlertType`, `AlertSeverity`, `AlertStatus`)
+     - `NotificationRetry` (`NotificationChannel`, `NotificationStatus`) — `recordFailure()` 재시도/DEAD_LETTER 전이 캡슐화
+   - 모든 연관관계 `@ManyToOne(fetch = FetchType.LAZY)` 단방향 중심 설계, 무분별한 `@Setter` 배제
+   - `EntitySchemaValidationTest` (Testcontainers MySQL 8.0 + Flyway + Hibernate `ddl-auto: validate` + 6개 엔티티 영속화/재조회/Auditing) `./gradlew :core-api:test` 통과 완료
 
 ---
 
@@ -46,12 +57,15 @@
   - `3307`: 다른 프로젝트 컨테이너(`changdae-site-mysql-1`) 사용 중
   - `3308`: `finguard-mysql` 할당 (`0.0.0.0:3308 -> 3306/tcp`, healthy 확인)
 - **로컬 Redis 포트**: `6379` (`finguard-redis`, `0.0.0.0:6379 -> 6379/tcp`, healthy 확인)
+- **로컬 Docker Engine 29.x + Testcontainers 호환**:
+  - 로컬 Docker Engine `29.10.1` (`MinAPI=1.40`) 환경에서 Testcontainers `1.20.5`(`docker-java` 기본 API `1.32`) 400 오류 방지를 위해 `core-api/src/test/resources/docker-java.properties`에 `api.version=1.44` 설정 완료
 - `.env.example`은 공유 템플릿이므로 기본값 `DB_PORT=3306` 유지
 
 ---
 
 ## 3. 다음 작업 예정 (Next Steps)
-1. 공통 응답/예외 처리 및 인증·암호화 기반 구현 (Spring Security + JJWT + AES-256 + `users` 도메인)
-2. 6개 테이블 JPA 엔티티 매핑 및 `ddl-auto: validate` 정합성 검증
-3. `mock-card-server` 인메모리(`ConcurrentHashMap`) 기반 Mock 카드사 A/B API 구현
+1. 공통 응답/예외 처리 및 인증·암호화 기반 구현 (Spring Security + JJWT + AES-256 + `users` 회원가입/로그인/리프레시 API)
+2. `mock-card-server` 인메모리(`ConcurrentHashMap`) 기반 Mock 카드사 A/B API 구현
+3. `core-api` 카드 연동 및 거래내역 증분 동기화(`RestClient` + `JdbcTemplate` 배치 적재) 구현
+
 
