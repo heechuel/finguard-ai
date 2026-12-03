@@ -115,4 +115,11 @@ public class CardConnection extends BaseTimeEntity {
     public void disconnect() {
         this.status = CardConnectionStatus.DISCONNECTED;
     }
+
+    public void reconnect(String cardAlias, String maskedCardNumber, String encryptedCardToken) {
+        this.cardAlias = cardAlias;
+        this.maskedCardNumber = maskedCardNumber;
+        this.encryptedCardToken = encryptedCardToken;
+        this.status = CardConnectionStatus.ACTIVE;
+    }
 }

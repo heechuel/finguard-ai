@@ -30,7 +30,15 @@ public enum ErrorCode {
     USER_INACTIVE(HttpStatus.FORBIDDEN, "USER_INACTIVE", "비활성화되었거나 탈퇴한 계정입니다."),
 
     // 보안·암호화
-    CRYPTO_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "CRYPTO_500", "암복호화 처리 중 오류가 발생했습니다.");
+    CRYPTO_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "CRYPTO_500", "암복호화 처리 중 오류가 발생했습니다."),
+
+    // 카드 연동·증분 동기화
+    CARD_CONNECTION_NOT_FOUND(HttpStatus.NOT_FOUND, "CARD_NOT_FOUND", "연동된 카드 정보를 찾을 수 없습니다."),
+    DUPLICATE_CARD_CONNECTION(HttpStatus.CONFLICT, "CARD_DUPLICATE_CONNECTION", "이미 연동된 카드입니다."),
+    CARD_CONNECTION_DISCONNECTED(HttpStatus.BAD_REQUEST, "CARD_DISCONNECTED", "연동 해지된 카드는 동기화할 수 없습니다."),
+    INVALID_CARD_TOKEN(HttpStatus.BAD_REQUEST, "CARD_INVALID_TOKEN", "카드사 인증에 실패했습니다. 카드 식별 토큰을 확인해주세요."),
+    EXTERNAL_CARD_API_ERROR(HttpStatus.BAD_GATEWAY, "CARD_EXTERNAL_API_ERROR", "외부 카드사 연동 중 일시적 오류가 발생했습니다."),
+    UNSUPPORTED_CARD_COMPANY(HttpStatus.BAD_REQUEST, "CARD_UNSUPPORTED_COMPANY", "지원하지 않는 카드사입니다.");
 
     private final HttpStatus status;
     private final String code;

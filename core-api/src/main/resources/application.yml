@@ -46,6 +46,8 @@ finguard:
     aes-master-key: ${AES_MASTER_KEY}
   external:
     mock-card-base-url: ${MOCK_CARD_BASE_URL:http://localhost:8081}
+    sync-page-size: 100
+    sync-overlap-seconds: 300
 
 logging:
   level:
