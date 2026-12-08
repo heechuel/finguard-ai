@@ -1,0 +1,89 @@
+package com.finguard.coreapi.domain.notification.service;
+
+import com.finguard.coreapi.domain.alert.entity.Alert;
+import com.finguard.coreapi.domain.notification.entity.NotificationChannel;
+import com.finguard.coreapi.domain.notification.entity.NotificationRetry;
+import com.finguard.coreapi.domain.notification.entity.NotificationStatus;
+import com.finguard.coreapi.domain.notification.repository.NotificationRetryRepository;
+import com.finguard.coreapi.domain.notification.service.NotificationSender.NotificationPayload;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 비동기 알림 발송 상태 전이를 짧은 DB 트랜잭션 경계로만 수행하는 영속화 전용 서비스.
+ * 외부 알림 채널 호출은 {@link NotificationDispatchService}에서 트랜잭션 밖으로 분리한다.
+ */
+@Service
+@RequiredArgsConstructor
+@EnableConfigurationProperties(NotificationProperties.class)
+public class NotificationRetryPersistenceService {
+
+    private final NotificationRetryRepository retryRepository;
+    private final NotificationProperties properties;
+
+    /**
+     * PENDING 상태의 재시도 행을 PROCESSING으로 원자적 선점하고 발송에 필요한 페이로드를 로드한다.
+     */
+    @Transactional
+    public Optional<DispatchTarget> claimAndLoad(Long retryId) {
+        int updated = retryRepository.claimForProcessing(retryId);
+        if (updated == 0) {
+            return Optional.empty();
+        }
+        return retryRepository.findWithAlertAndUserById(retryId)
+                .map(retry -> {
+                    Alert alert = retry.getAlert();
+                    NotificationPayload payload = new NotificationPayload(
+                            alert.getId(),
+                            alert.getUser().getId(),
+                            alert.getUser().getEmail(),
+                            alert.getAlertType(),
+                            alert.getSeverity(),
+                            alert.getTitle(),
+                            alert.getMessage()
+                    );
+                    return new DispatchTarget(retry.getId(), retry.getChannel(), payload);
+                });
+    }
+
+    @Transactional
+    public void markSent(Long retryId, Instant sentAt) {
+        retryRepository.findById(retryId).ifPresent(retry -> retry.markSent(sentAt));
+    }
+
+    @Transactional
+    public void recordFailure(Long retryId, String errorMessage, Instant now) {
+        retryRepository.findById(retryId).ifPresent(retry -> {
+            long backoffSeconds = calculateExponentialBackoffSeconds(retry.getRetryCount());
+            Instant nextRetryAt = now.plusSeconds(backoffSeconds);
+            retry.recordFailure(errorMessage, nextRetryAt);
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> findDueRetryIds(Instant now, int batchSize) {
+        return retryRepository.findDueRetryIds(
+                NotificationStatus.PENDING,
+                now,
+                PageRequest.of(0, batchSize)
+        );
+    }
+
+    private long calculateExponentialBackoffSeconds(int currentRetryCount) {
+        int exponent = Math.min(currentRetryCount, 10);
+        return properties.retryBaseDelaySeconds() * (1L << exponent);
+    }
+
+    public record DispatchTarget(
+            Long retryId,
+            NotificationChannel channel,
+            NotificationPayload payload
+    ) {
+    }
+}

@@ -48,6 +48,18 @@ finguard:
     mock-card-base-url: ${MOCK_CARD_BASE_URL:http://localhost:8081}
     sync-page-size: 100
     sync-overlap-seconds: 300
+  detection:
+    high-amount-threshold: 1000000
+    rapid-repeat-window-minutes: 5
+    rapid-repeat-min-count: 3
+    night-start-hour-kst: 0
+    night-end-hour-kst: 5
+    night-min-amount: 50000
+  notification:
+    retry-base-delay-seconds: 30
+    retry-poll-interval-ms: 30000
+    retry-batch-size: 50
+    scheduler-enabled: true
 
 logging:
   level:

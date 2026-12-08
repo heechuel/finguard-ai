@@ -18,6 +18,7 @@ import com.finguard.coreapi.domain.transaction.entity.TransactionCategory;
 import com.finguard.coreapi.domain.transaction.entity.TransactionStatus;
 import com.finguard.coreapi.domain.user.entity.User;
 import com.finguard.coreapi.global.config.JpaAuditingConfig;
+import com.finguard.coreapi.global.config.QuerydslConfig;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +39,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  */
 @DataJpaTest
 @Testcontainers
-@Import(JpaAuditingConfig.class)
+@Import({JpaAuditingConfig.class, QuerydslConfig.class})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @TestPropertySource(properties = {
         "spring.jpa.hibernate.ddl-auto=validate",

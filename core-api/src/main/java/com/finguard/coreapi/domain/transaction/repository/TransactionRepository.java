@@ -1,6 +1,8 @@
 package com.finguard.coreapi.domain.transaction.repository;
 
 import com.finguard.coreapi.domain.transaction.entity.Transaction;
+import com.finguard.coreapi.domain.transaction.entity.TransactionStatus;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -13,4 +15,11 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
     long countByCardConnectionId(Long cardConnectionId);
 
     List<Transaction> findAllByCardConnectionIdOrderByTransactedAtDesc(Long cardConnectionId);
+
+    List<Transaction> findAllByUserIdAndStatusAndTransactedAtGreaterThanEqualAndTransactedAtLessThanOrderByTransactedAtAsc(
+            Long userId,
+            TransactionStatus status,
+            Instant from,
+            Instant toExclusive
+    );
 }
