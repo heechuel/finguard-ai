@@ -3,6 +3,7 @@ package com.finguard.coreapi.domain.transaction.service;
 import com.finguard.coreapi.domain.transaction.dto.CategorySpendingResponse;
 import com.finguard.coreapi.domain.transaction.dto.MonthlySpendingSummaryResponse;
 import com.finguard.coreapi.domain.transaction.dto.PeriodCategorySummaryResponse;
+import com.finguard.coreapi.domain.transaction.dto.TransactionCursorPageResponse;
 import com.finguard.coreapi.domain.transaction.dto.TransactionPageResponse;
 import com.finguard.coreapi.domain.transaction.dto.TransactionSearchCondition;
 import com.finguard.coreapi.domain.transaction.entity.TransactionStatus;
@@ -16,22 +17,25 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 거래내역 동적 필터 조회 및 월별·기간별 지출 집계 읽기 전용 서비스.
+ * 거래내역 동적 필터 조회(Offset/Keyset) 및 월별·기간별 지출 집계 서비스.
+ * 월별 집계는 Redis Cache-Aside를 우선 조회해 Cache Hit 시 DB 커넥션을 점유하지 않는다.
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class TransactionQueryService {
 
     private static final int MAX_PAGE_SIZE = 100;
 
     private final TransactionRepository transactionRepository;
+    private final MonthlySummaryCacheService monthlySummaryCacheService;
 
+    @Transactional(readOnly = true)
     public TransactionPageResponse searchTransactions(
             Long userId,
             TransactionSearchCondition condition,
@@ -43,8 +47,38 @@ public class TransactionQueryService {
         return transactionRepository.searchTransactions(userId, condition, page, size);
     }
 
+    @Transactional(readOnly = true)
+    public TransactionCursorPageResponse searchTransactionsByCursor(
+            Long userId,
+            TransactionSearchCondition condition,
+            Instant cursorTransactedAt,
+            Long cursorId,
+            int size
+    ) {
+        validateSize(size);
+        validateSearchCondition(condition);
+        if ((cursorTransactedAt == null) != (cursorId == null)) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_INPUT_VALUE,
+                    "커서 페이징 조회 시 cursorTransactedAt과 cursorId는 함께 전달되어야 합니다."
+            );
+        }
+        return transactionRepository.searchTransactionsByCursor(
+                userId, condition, cursorTransactedAt, cursorId, size
+        );
+    }
+
     public MonthlySpendingSummaryResponse getMonthlySummary(Long userId, String month) {
         YearMonth yearMonth = parseYearMonth(month);
+        String normalizedMonth = yearMonth.toString();
+
+        // 1. Redis Cache-Aside 우선 조회 (Cache Hit 시 DB 커넥션 미점유)
+        Optional<MonthlySpendingSummaryResponse> cached = monthlySummaryCacheService.get(userId, normalizedMonth);
+        if (cached.isPresent()) {
+            return cached.get();
+        }
+
+        // 2. Cache Miss 시 커버링 인덱스 기반 DB 집계 후 캐시 적재
         Instant periodFrom = yearMonth.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant periodToExclusive = yearMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 
@@ -70,8 +104,8 @@ public class TransactionQueryService {
                 transactionRepository.aggregateApprovedByCategory(userId, periodFrom, periodToExclusive);
         List<CategorySpendingResponse> categories = toCategoryResponses(categoryAggregations, totalApprovedAmount);
 
-        return new MonthlySpendingSummaryResponse(
-                yearMonth.toString(),
+        MonthlySpendingSummaryResponse summary = new MonthlySpendingSummaryResponse(
+                normalizedMonth,
                 periodFrom,
                 periodToExclusive,
                 totalApprovedAmount,
@@ -80,8 +114,11 @@ public class TransactionQueryService {
                 totalCanceledCount,
                 categories
         );
+        monthlySummaryCacheService.put(userId, normalizedMonth, summary);
+        return summary;
     }
 
+    @Transactional(readOnly = true)
     public PeriodCategorySummaryResponse getPeriodCategorySummary(
             Long userId,
             Instant from,
@@ -140,6 +177,10 @@ public class TransactionQueryService {
         if (page < 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "page는 0 이상이어야 합니다.");
         }
+        validateSize(size);
+    }
+
+    private static void validateSize(int size) {
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new BusinessException(
                     ErrorCode.INVALID_INPUT_VALUE,

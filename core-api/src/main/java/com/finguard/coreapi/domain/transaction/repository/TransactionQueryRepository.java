@@ -1,5 +1,6 @@
 package com.finguard.coreapi.domain.transaction.repository;
 
+import com.finguard.coreapi.domain.transaction.dto.TransactionCursorPageResponse;
 import com.finguard.coreapi.domain.transaction.dto.TransactionPageResponse;
 import com.finguard.coreapi.domain.transaction.dto.TransactionSearchCondition;
 import com.finguard.coreapi.domain.transaction.entity.TransactionCategory;
@@ -16,6 +17,14 @@ public interface TransactionQueryRepository {
             Long userId,
             TransactionSearchCondition condition,
             int page,
+            int size
+    );
+
+    TransactionCursorPageResponse searchTransactionsByCursor(
+            Long userId,
+            TransactionSearchCondition condition,
+            Instant cursorTransactedAt,
+            Long cursorId,
             int size
     );
 

@@ -3,6 +3,7 @@ package com.finguard.coreapi.domain.transaction.repository;
 import static com.finguard.coreapi.domain.card.entity.QCardConnection.cardConnection;
 import static com.finguard.coreapi.domain.transaction.entity.QTransaction.transaction;
 
+import com.finguard.coreapi.domain.transaction.dto.TransactionCursorPageResponse;
 import com.finguard.coreapi.domain.transaction.dto.TransactionPageResponse;
 import com.finguard.coreapi.domain.transaction.dto.TransactionSearchCondition;
 import com.finguard.coreapi.domain.transaction.dto.TransactionSummaryResponse;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Repository;
  *   <li>{@code transacted_at} 컬럼을 함수({@code DATE_FORMAT} 등)로 가공하지 않고 UTC 반열린 구간({@code >= from AND < to})으로 조회해
  *       3주차 V2 복합·커버링 인덱스 적용 시 즉시 Range Scan을 탈 수 있도록 보장한다.</li>
  *   <li>목록 조회는 {@code card_connections}와 단일 JOIN + {@code Projections.constructor}로 N+1을 차단한다.</li>
+ *   <li>딥 페이지 성능 확보를 위해 복합 커서 {@code (transacted_at, id)} 기반 Keyset(No-Offset) 페이징을 제공한다.</li>
  * </ul>
  */
 @Repository
@@ -76,6 +78,52 @@ public class TransactionQueryRepositoryImpl implements TransactionQueryRepositor
                 .fetch();
 
         return TransactionPageResponse.of(items, page, size, totalElements);
+    }
+
+    @Override
+    public TransactionCursorPageResponse searchTransactionsByCursor(
+            Long userId,
+            TransactionSearchCondition condition,
+            Instant cursorTransactedAt,
+            Long cursorId,
+            int size
+    ) {
+        BooleanExpression[] basePredicates = buildSearchPredicates(userId, condition);
+        BooleanExpression cursorPredicate = buildCursorPredicate(cursorTransactedAt, cursorId);
+
+        List<TransactionSummaryResponse> fetched = queryFactory
+                .select(Projections.constructor(
+                        TransactionSummaryResponse.class,
+                        transaction.id,
+                        cardConnection.id,
+                        cardConnection.cardCompany,
+                        cardConnection.cardAlias,
+                        transaction.externalTxId,
+                        transaction.merchantName,
+                        transaction.category,
+                        transaction.amount,
+                        transaction.currency,
+                        transaction.status,
+                        transaction.transactedAt
+                ))
+                .from(transaction)
+                .join(transaction.cardConnection, cardConnection)
+                .where(basePredicates)
+                .where(cursorPredicate)
+                .orderBy(transaction.transactedAt.desc(), transaction.id.desc())
+                .limit(size + 1L)
+                .fetch();
+
+        return TransactionCursorPageResponse.of(fetched, size);
+    }
+
+    private BooleanExpression buildCursorPredicate(Instant cursorTransactedAt, Long cursorId) {
+        if (cursorTransactedAt == null || cursorId == null) {
+            return null;
+        }
+        return transaction.transactedAt.loe(cursorTransactedAt)
+                .and(transaction.transactedAt.lt(cursorTransactedAt)
+                        .or(transaction.id.lt(cursorId)));
     }
 
     @Override

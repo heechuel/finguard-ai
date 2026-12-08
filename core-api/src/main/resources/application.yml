@@ -60,6 +60,8 @@ finguard:
     retry-poll-interval-ms: 30000
     retry-batch-size: 50
     scheduler-enabled: true
+  cache:
+    monthly-summary-ttl-seconds: 600
 
 logging:
   level:
