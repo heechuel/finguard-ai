@@ -9,8 +9,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * 전역 REST 예외 처리기.
@@ -45,7 +47,13 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.fail(ErrorResponse.of(errorCode, ex.getBindingResult())));
     }
 
-    @ExceptionHandler({ConstraintViolationException.class, HttpMessageNotReadableException.class, IllegalArgumentException.class})
+    @ExceptionHandler({
+            ConstraintViolationException.class,
+            HttpMessageNotReadableException.class,
+            MissingServletRequestParameterException.class,
+            MethodArgumentTypeMismatchException.class,
+            IllegalArgumentException.class
+    })
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception ex) {
         ErrorCode errorCode = ErrorCode.INVALID_INPUT_VALUE;
         log.warn("잘못된 요청 입력: {}", ex.getMessage());
