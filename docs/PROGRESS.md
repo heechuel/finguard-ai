@@ -1,7 +1,7 @@
 # FinGuard AI — 프로젝트 진행 현황 (Memory & Handoff)
 
 > 새 대화를 시작할 때 이 문서를 먼저 확인해 현재 진행 상태와 로컬 환경 결정을 이어갑니다.  
-> 마지막 업데이트: 2026-12-03 21:45 (mock-card-server 마무리·커밋 완료 + core-api 카드 연동/증분 동기화 구현·테스트·커밋 완료)
+> 마지막 업데이트: 2026-12-08 18:50 (QueryDSL 거래 조회·지출 집계 + 예산 관리 + 이상거래 탐지 + @Async DB 재시도 알림 구현·테스트·커밋 완료)
 
 ---
 
@@ -58,17 +58,28 @@
    - 트랜잭션 경계 분리: `CardConnectionService` / `CardSyncService`(외부 `RestClient` 호출 오케스트레이션 — `@Transactional` 미선언) ↔ `CardConnectionPersistenceService`(짧은 DB 읽기/쓰기 트랜잭션 전용)
    - API (`CardConnectionController`): `POST /api/v1/cards/connections`, `GET /api/v1/cards/connections`, `DELETE /api/v1/cards/connections/{connectionId}` (soft-disconnect & 재연동 `reconnect` 지원), `POST /api/v1/cards/connections/{connectionId}/sync` (5분 안전 겹침 버퍼 증분 수집, 장애 시 `SYNC_FAILED` 전이)
    - 테스트 검증: `CardIntegrationTest` (Testcontainers MySQL 8.0 + Redis 7 + 로컬 Mock HTTP 서버) 포함 `./gradlew test` 전체 통과
+10. **QueryDSL 거래내역 동적 필터 조회 및 월별·기간별 지출 집계 API 구현 완료 (커밋 `d8a829a`)**
+    - QueryDSL 5.1.0(Jakarta) 세팅 및 `QuerydslConfig`(`JPAQueryFactory`) 구성
+    - 커스텀 리포지토리: `TransactionQueryRepository` / `TransactionQueryRepositoryImpl` — `card_connections` 단일 JOIN DTO 프로젝션(N+1 차단), `transacted_at` 컬럼 가공 없이 UTC 반열린 구간(`[from, to)`) Range Scan 친화적 쿼리, 단일 `GROUP BY category`/`status` 집계
+    - API (`TransactionController`): `GET /api/v1/transactions` (동적 필터 + Offset 페이징, 3주차 Before 실험 기준선), `GET /api/v1/transactions/summary/monthly?month=YYYY-MM`, `GET /api/v1/transactions/summary/categories?from=...&to=...`
+    - 테스트 검증: `TransactionQueryIntegrationTest` 통과
+11. **예산(`budgets`) 관리 + 규칙 기반 이상거래 탐지(`alerts`) + `@Async` DB 재시도(`notification_retries`) 완료 (커밋 `babb0ca`)**
+    - 예산 API (`BudgetController`, `BudgetService`): `PUT /api/v1/budgets`(Upsert), `GET /api/v1/budgets?month=YYYY-MM`(단일 `GROUP BY`로 `TOTAL` 및 전 카테고리 사용률·`NORMAL`/`WARNING`/`EXCEEDED` 계산), `DELETE /api/v1/budgets/{budgetId}`
+    - 이상거래 탐지 & 예산 알림 (`AlertDetectionService`, `AlertController`):
+      - 3종 이상거래 탐지: 단건 고액(`ANOMALY_HIGH_AMOUNT`), 심야 KST 00~05시(`ANOMALY_NIGHT_SPEND`), 동일 가맹점 5분 내 3회 이상 슬라이딩 윈도우 O(N) 반복 결제(`ANOMALY_RAPID_REPEAT`) + 월별 예산 `BUDGET_WARNING`/`BUDGET_EXCEEDED` (모두 중복 생성 차단 멱등성 보장)
+      - `CardSyncService` 동기화 완료 후 자동 분석 트리거(장애 격리) + `POST /api/v1/alerts/analyze` 수동 분석 + `GET /api/v1/alerts`, `PATCH /api/v1/alerts/{id}/read`, `PATCH /api/v1/alerts/{id}/dismiss`
+    - `@Async` + DB 재시도 스케줄러 (`AsyncConfig`, `NotificationDispatchService`, `NotificationRetryPersistenceService`, `NotificationRetryScheduler`):
+      - `Alert`와 동일 트랜잭션에 `NotificationRetry` 저장(경량 Outbox) → `@TransactionalEventListener(AFTER_COMMIT)` + `@Async("notificationTaskExecutor")` 비동기 발송
+      - 원자적 `PENDING → PROCESSING` 선점(`claimForProcessing`), 외부 발송 구간 트랜잭션 분리, 실패 시 지수 백오프(`30s → 60s → 120s`) 예약 및 3회 초과 시 `DEAD_LETTER` 전이
+    - 테스트 검증: `BudgetAndAlertIntegrationTest` + `EntitySchemaValidationTest`(`QuerydslConfig` import 보강) 포함 `./gradlew test` 12/12 전체 통과
 
 ---
 
 ## 2. Git 커밋 및 푸시 현황
 - 원격 저장소(`origin/main`) 최신 반영 완료:
-  - `fbfeec7` — `chore: FinGuard AI 멀티모듈 초기 구조 및 인프라 설정`
-  - `41bba1e` — `feat(db): 1주차 6개 테이블 Flyway 초기 스키마(V1__init.sql) 작성`
-  - `22d20e5` — `feat(entity): 6개 도메인 JPA 엔티티 매핑 및 Testcontainers 스키마 정합성 검증`
-  - `399dd15` — `feat(auth): 공통 응답·예외, JWT/AES-256 보안 기반 및 인증 API 구현`
-  - `b523682` — `feat(mock-card): 인메모리 Mock 카드사 A/B API, 장애 시뮬레이터 및 관리자 API 구현`
-  - `e77dd91` — `feat(card): 외부 카드 연동(AES-256) 및 거래내역 증분 동기화(Adapter + JdbcTemplate 배치) 구현`
+  - `fbfeec7` ~ `b413cdc` (1주차 인프라·스키마·엔티티·인증·Mock 카드사·카드 연동/증분 동기화)
+  - `d8a829a` — `feat(transaction): QueryDSL 거래내역 동적 필터 조회 및 월별·카테고리별 지출 집계 API 구현`
+  - `babb0ca` — `feat(guard): 예산 관리, 규칙 기반 이상거래 탐지 및 @Async DB 재시도 알림 구현`
   - 최신 `docs: 진행 현황(PROGRESS.md) 최신화` 포함 전체 푸시 완료
 
 ---
@@ -85,8 +96,11 @@
 
 ---
 
-## 4. 다음 작업 예정 (Next Steps)
-1. 거래내역 조회·월별/카테고리별 지출 집계 API (QueryDSL 기반, 3주차 Before 성능 실험 대상)
-2. 예산(`budgets`) 설정·조회 및 예산 초과 경고/초과 판단 로직 구현
-3. 이상거래 탐지(`alerts`: 고액 결제·단시간 반복·심야 지출) 및 `@Async` + DB 재시도(`notification_retries`) 스케줄러 구현
-4. 원격 저장소(`origin/main`) 푸시 및 2주차 통합 검증/Swagger 시나리오 점검
+## 4. 다음 작업 예정 (Next Steps — 3주차 성능·장애 Before/After 실험)
+1. 원격 저장소(`origin/main`) 푸시 및 로컬 `core-api`(8080) + `mock-card-server`(8081) Swagger UI End-to-End 시나리오 검증
+2. **DB 조회/집계 성능 Before/After 실험**:
+   - 대용량 거래내역 시드(50만~100만 건) 적재 → `V1` 무인덱스 상태 `EXPLAIN ANALYZE` + 부하 측정(Before)
+   - `V2` 복합·커버링 인덱스 마이그레이션 + Keyset(No-Offset) 커서 페이징/집계 Redis 캐싱(선택) 적용 후 After 측정 비교 문서화
+3. **외부 카드사 지연·장애 격리 Before/After 실험**:
+   - `mock-card-server` `/mock/admin/faults`로 지연/503 주입 → Resilience4j 미적용 상태 스레드·응답 지연 측정(Before)
+   - `RestClient` 타임아웃 + Resilience4j(CircuitBreaker / Retry / Bulkhead) 적용 후 장애 격리 After 측정 비교 문서화
