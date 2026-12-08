@@ -1,11 +1,11 @@
 # FinGuard AI — 프로젝트 진행 현황 (Memory & Handoff)
 
 > 새 대화를 시작할 때 이 문서를 먼저 확인해 현재 진행 상태와 로컬 환경 결정을 이어갑니다.  
-> 마지막 업데이트: 2026-12-08 19:40 (3주차 성능·장애 Before/After 실험 전체 완료 — 50만 건 DB 튜닝 + Resilience4j 장애 격리)
+> 마지막 업데이트: 2026-12-08 19:50 (1~3주차 전체 구현·성능/장애 Before/After 실측·포트폴리오 `README.md` 패키징 완료)
 
 ---
 
-## 1. 완료된 작업 (1주차 ~ 3주차)
+## 1. 완료된 작업 (1주차 ~ 3주차 + 마무리)
 1. **엔지니어링 규칙 수립**: [AGENTS.md](../AGENTS.md) 작성 (기술 스택, Scope Cut, 성능·보안 가드레일)
 2. **Gradle 멀티모듈 구축**
    - Gradle Wrapper `8.14` / Java `21` / Spring Boot `3.4.3`
@@ -57,14 +57,15 @@
       - S2 3.5초 지연(동시 10스레드 × 20건): Wall-clock `7,550ms → 2,064ms`, Avg `3,716.85ms → 541.14ms`, P50 `3,720.24ms → 63.29ms` (**98.3% 단축**), 미처리 `500` 오류(DB 데드락) **14건 → 0건**
       - S3 장애 격리: `CARD_A` 서킷 `OPEN` 중 `CARD_B` **10/10 200 OK (100% 성공, P50 36.55ms)**
     - 전체 `./gradlew test` (`core-api` 18/18 + `mock-card-server` 4/4) 통과 검증 완료
+14. **포트폴리오 최종 패키징 완료 (`README.md`)**
+    - 루트 [`README.md`](../README.md) 작성: 핵심 성과 요약(50만 건 DB 튜닝 + Resilience4j 장애 격리), 시스템 아키텍처(Mermaid), 모듈 구조·기술 스택, 7대 핵심 설계 의사결정, 실측 트러블슈팅 2건(MySQL 데드락, Spring 6.2 `CancellationException` 누수), 도메인 모델 및 REST API 일람, 로컬 실행·Swagger·Testcontainers 테스트·벤치마크 재현 가이드 수록
+    - 미사용 보일러플레이트 파일 `HELP.md` 로컬 정리
 
 ---
 
 ## 2. Git 커밋 및 푸시 현황
-- 원격 저장소(`origin/main`) 반영 완료: `fbfeec7` ~ `feeac1d` (1~2주차 전체)
-- 로컬 `main` 신규 커밋 (원격 푸시 대기):
-  - `7bc8e28` — `perf(db): V2 복합·커버링 인덱스, Keyset 커서 페이징, 월별 집계 Redis 캐시 적용 및 50만 건 벤치마크`
-  - `3e2ca95` — `feat(resilience): RestClient 타임아웃 및 카드사별 Resilience4j 장애 격리 적용 및 벤치마크`
+- 원격 저장소(`origin/main`) 반영 완료: `fbfeec7` ~ `120d95f` (1~3주차 구현·벤치마크·문서 전체)
+- 마무리 패키징 커밋: `README.md` 작성 및 `docs/PROGRESS.md` 최종 갱신
 
 ---
 
@@ -77,8 +78,6 @@
 
 ---
 
-## 4. 다음 작업 예정 (Next Steps — 마무리 및 포트폴리오 패키징)
-1. 3주차 커밋(`7bc8e28`, `3e2ca95`, `PROGRESS.md`) 원격 저장소(`origin/main`) 푸시
-2. **포트폴리오 최종 패키징**:
-   - 루트 `README.md` 작성 (프로젝트 아키텍처 다이어그램, 핵심 설계 의사결정, 50만 건 DB 튜닝 & Resilience4j Before/After 성과 요약, 로컬 실행 및 Swagger 검증 가이드)
-   - (선택) 로컬 Docker 환경 E2E 최종 점검 및 테스트 커버리지/코드 품질 마무리 점검
+## 4. 완료 상태 및 향후 확장 여지 (선택)
+- **1~3주차 핵심 범위 및 포트폴리오 패키징 완료** (`core-api` 18건 + `mock-card-server` 4건 테스트 전체 통과)
+- 향후 확장 시(선택): `.env.example`에 예약된 `LLM_API_KEY` 기반 지출 리포트/이상거래 자연어 요약(4주차 옵션) 또는 GitHub Actions CI 워크플로우 추가 검토 가능
