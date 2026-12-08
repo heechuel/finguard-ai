@@ -9,6 +9,7 @@ import com.finguard.coreapi.domain.transaction.entity.TransactionCategory;
 import com.finguard.coreapi.domain.transaction.repository.TransactionQueryRepository.CategoryAggregation;
 import com.finguard.coreapi.domain.transaction.repository.TransactionRepository;
 import com.finguard.coreapi.domain.user.entity.User;
+import com.finguard.coreapi.domain.user.entity.UserStatus;
 import com.finguard.coreapi.domain.user.repository.UserRepository;
 import com.finguard.coreapi.global.error.BusinessException;
 import com.finguard.coreapi.global.error.ErrorCode;
@@ -41,23 +42,25 @@ public class BudgetService {
         String normalizedMonth = yearMonth.toString();
         int threshold = request.resolvedThresholdPercent();
 
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.USER_INACTIVE);
+        }
+
         Budget budget = budgetRepository
                 .findByUserIdAndBudgetMonthAndCategory(userId, normalizedMonth, request.category())
                 .map(existing -> {
                     existing.updateLimit(request.limitAmount(), threshold);
                     return existing;
                 })
-                .orElseGet(() -> {
-                    User user = userRepository.findById(userId)
-                            .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-                    return budgetRepository.save(Budget.create(
-                            user,
-                            normalizedMonth,
-                            request.category(),
-                            request.limitAmount(),
-                            threshold
-                    ));
-                });
+                .orElseGet(() -> budgetRepository.save(Budget.create(
+                        user,
+                        normalizedMonth,
+                        request.category(),
+                        request.limitAmount(),
+                        threshold
+                )));
 
         Instant periodFrom = yearMonth.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant periodToExclusive = yearMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();

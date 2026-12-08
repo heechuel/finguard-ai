@@ -1,0 +1,20 @@
+# 운영(prod) 프로파일 보안 강제 설정
+# 활성화 예: SPRING_PROFILES_ACTIVE=prod
+spring:
+  datasource:
+    # 운영 환경에서는 JDBC TLS 검증(VERIFY_IDENTITY) 강제 및 평문 공개키 수신 차단
+    url: jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME}?sslMode=${DB_SSL_MODE:VERIFY_IDENTITY}&allowPublicKeyRetrieval=false&serverTimezone=UTC&rewriteBatchedStatements=true
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:true}
+
+logging:
+  level:
+    org.hibernate.SQL: warn

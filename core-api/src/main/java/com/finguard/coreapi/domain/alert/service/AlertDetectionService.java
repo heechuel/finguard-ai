@@ -22,6 +22,7 @@ import com.finguard.coreapi.domain.transaction.entity.TransactionStatus;
 import com.finguard.coreapi.domain.transaction.repository.TransactionQueryRepository.CategoryAggregation;
 import com.finguard.coreapi.domain.transaction.repository.TransactionRepository;
 import com.finguard.coreapi.domain.user.entity.User;
+import com.finguard.coreapi.domain.user.entity.UserStatus;
 import com.finguard.coreapi.domain.user.repository.UserRepository;
 import com.finguard.coreapi.global.error.BusinessException;
 import com.finguard.coreapi.global.error.ErrorCode;
@@ -94,6 +95,9 @@ public class AlertDetectionService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.USER_INACTIVE);
+        }
 
         List<Transaction> approvedTransactions = transactionRepository
                 .findAllByUserIdAndStatusAndTransactedAtGreaterThanEqualAndTransactedAtLessThanOrderByTransactedAtAsc(

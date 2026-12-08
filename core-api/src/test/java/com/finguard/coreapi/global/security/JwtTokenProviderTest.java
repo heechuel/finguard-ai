@@ -22,15 +22,20 @@ class JwtTokenProviderTest {
                 new SecurityProperties(TEST_32BYTE_KEY, 60_000L, 120_000L, TEST_32BYTE_KEY)
         );
 
-        String accessToken = provider.createAccessToken(42L, "user@finguard.ai", UserRole.USER);
+        long issuedAtMs = System.currentTimeMillis();
+        String accessToken = provider.createAccessToken(42L, "user@finguard.ai", UserRole.USER, issuedAtMs);
         String refreshToken = provider.createRefreshToken(42L);
 
         AuthenticatedUser principal = provider.parseAccessToken(accessToken);
+        JwtTokenProvider.AccessTokenClaims details = provider.parseAccessTokenDetails(accessToken);
         Long refreshUserId = provider.parseRefreshTokenUserId(refreshToken);
 
         assertThat(principal.userId()).isEqualTo(42L);
         assertThat(principal.email()).isEqualTo("user@finguard.ai");
         assertThat(principal.role()).isEqualTo(UserRole.USER);
+        assertThat(details.jti()).isNotBlank();
+        assertThat(details.issuedAtMs()).isEqualTo(issuedAtMs);
+        assertThat(details.expiresAt()).isNotNull();
         assertThat(refreshUserId).isEqualTo(42L);
     }
 

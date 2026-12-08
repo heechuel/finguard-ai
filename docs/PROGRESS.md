@@ -1,7 +1,7 @@
 # FinGuard AI — 프로젝트 진행 현황 (Memory & Handoff)
 
 > 새 대화를 시작할 때 이 문서를 먼저 확인해 현재 진행 상태와 로컬 환경 결정을 이어갑니다.  
-> 마지막 업데이트: 2026-12-08 19:50 (1~3주차 전체 구현·성능/장애 Before/After 실측·포트폴리오 `README.md` 패키징 완료)
+> 마지막 업데이트: 2026-12-09 00:57 (1순위 보안 패치 7건 구현 및 Testcontainers 27/27 테스트 통과)
 
 ---
 
@@ -60,24 +60,71 @@
 14. **포트폴리오 최종 패키징 완료 (`README.md`)**
     - 루트 [`README.md`](../README.md) 작성: 핵심 성과 요약(50만 건 DB 튜닝 + Resilience4j 장애 격리), 시스템 아키텍처(Mermaid), 모듈 구조·기술 스택, 7대 핵심 설계 의사결정, 실측 트러블슈팅 2건(MySQL 데드락, Spring 6.2 `CancellationException` 누수), 도메인 모델 및 REST API 일람, 로컬 실행·Swagger·Testcontainers 테스트·벤치마크 재현 가이드 수록
     - 미사용 보일러플레이트 파일 `HELP.md` 로컬 정리
+15. **공식 `cloudflare/security-audit-skill` 기반 정적 보안 감사 `run-1` · `run-2` 완료 (대상 커밋 `6f0fcab`, 소스 무변경)**
+    - **실행 조건**: 외부 서비스/운영 환경 비접속, macOS 15.6.1 호스트의 OS 강제 격리 샌드박스 6대 통제 및 셸 내 Java 21/Docker 미가용으로 **대상 코드 실행 전면 금지(정적 소스 독립 검증만 수행)** → 동적 실증 부재로 확정(`confirmed`)은 0건이며 소스 경로가 검증된 리드는 `needs_validation`(심각도 미부여)으로 기록
+    - **`run-1` (`quick`, 20/20 소진, `incomplete: validation_budget_exhausted`)**:
+      - 공식 검증기 통과: `validate-findings.cjs` (`PASS: 10 findings valid`), `validate-coverage-ledger.cjs` (`PASS: 14 coverage units valid`)
+      - 검증 결과: `needs_validation` 8건(인증 3 + 카드/외부어댑터 5), `rejected` 2건(`card/reconnect-retains-stale-last-synced-at`, `config/hardcoded-db-password-fallback`), 미검증 잔여 후보 7건(4개 유닛)
+    - **`run-2` (`quick` 범위 한정 후속 재검증, 19/20, `run_status: "complete"`, 미검증 0건)**:
+      - 공식 검증기 통과: `validate-findings.cjs` (`PASS: 11 findings valid`), `validate-coverage-ledger.cjs` (`PASS: 14 coverage units valid`)
+      - 필수 Final Coverage Critic(`critic-2`) 통과(`stop: true`), 형식 오류 `verifier-2-08` 폐기 후 신규 `verifier-2-08b` 재검증
+      - 검증 결과: `needs_validation` **11건**(`run-1` 미검증 7건 최초 독립 검증 + 신규 탐지 1건 `deploy/mysql-healthcheck-root-password-cli-exposure` + `run-1` 인증 이월 3건 현재 소스 재검증), `rejected` 0건, `out_of_scope` 7개 유닛(`run-1` 기검증 3개 + 비운영 4개)
+    - **산출물 저장 경로 (저장소 외부 아티팩트 루트)**:
+      - `run-2`: `/Users/space/.gemini/antigravity-acp/brain/95858fac-2a57-4138-bd94-e8138d6a3fa1/security-audit/finguard-ai/run-2/` (`REPORT.md`, `NEEDS-VALIDATION.md`, `FINDINGS-DETAIL.md`, `findings.json`, `coverage-ledger.json`, `run-metadata.json`, `architecture.md`)
+      - `run-1`: `/Users/space/.gemini/antigravity-acp/brain/95858fac-2a57-4138-bd94-e8138d6a3fa1/security-audit/finguard-ai/run-1/`
+16. **1순위 보안 패치 7건(인증·암호화·컨테이너/인프라) 구현 및 Testcontainers 회귀·동시성 검증 완료**
+    - **#1 `crypto/bcrypt-72-byte-utf8-truncation`**: `build.gradle` Spring Boot `3.4.3 → 3.4.5`(`spring-security-crypto:6.4.5`, CVE-2025-22228/CVE-2025-22234 패치), `@MaxUtf8Bytes(max = 72)` 커스텀 검증기(`MaxUtf8Bytes`, `MaxUtf8BytesValidator`)를 `SignupRequest`/`LoginRequest`에 적용 + `AuthService` UTF-8 72바이트 이중 방어
+    - **#2 `deploy/mysql-0.0.0.0-plaintext-mitm-jdbc` & #3 `deploy/mysql-healthcheck-root-password-cli-exposure`**: `docker-compose.yml` MySQL `127.0.0.1` 루프백 바인딩 및 비루트 `MYSQL_PWD` 기반 헬스체크(`-p${MYSQL_ROOT_PASSWORD}` CLI 인자 제거), `application.yml` JDBC `sslMode` 프로퍼티화 + 운영 프로파일 `application-prod.yml`(`sslMode=VERIFY_IDENTITY`, `allowPublicKeyRetrieval=false`, Redis 인증·TLS 강제) 분리
+    - **#4 `deploy/redis-unauthenticated-0.0.0.0-session-cache-exposure`**: `docker-compose.yml` Redis `127.0.0.1` 바인딩 + `stdin` 기반 `requirepass` 전달 및 `REDISCLI_AUTH` 헬스체크, `application.yml`/`.env.example` Redis 인증·TLS 프로퍼티 지원, `MonthlySummaryCacheService.evictUserSummaries` 사용자별 키 prefix(`finguard:summary:monthly:{userId}:`) 검증 추가
+    - **#5 `auth/access-jwt-unrevoked-after-logout-or-deactivation`**: `AccessTokenRevocationStore`(Redis `jti` 블랙리스트 + 사용자별 단조 증가 `revokedBeforeMs` + Fail-Closed), `JwtTokenProvider` 밀리초 정밀 `iat_ms` 클레임 및 `AccessTokenClaims`, `JwtAuthenticationFilter` 폐기 확인 및 `UserRepository.findStatusById` 실시간 `UserStatus.ACTIVE` 검증, 로그아웃 시 Access JWT 폐기 + `MonthlySummaryCacheService.evictUserSummaries` 호출, 도메인·알림(`UserController`, `CardConnectionPersistenceService`, `BudgetService`, `AlertDetectionService`, `NotificationRetryPersistenceService`) `UserStatus.ACTIVE` 심층 방어(비활성 계정 대기 알림 `DEAD_LETTER` 종결)
+    - **#6 `auth/refresh-token-non-atomic-rotation-race`**: `RefreshTokenStore.rotateIfMatches`에 Redis Lua CAS 원자적 비교-교체 적용(5스레드 동시 `/refresh` 경합 정확히 1건 성공 및 `/logout` 후 세션 부활 차단 검증)
+    - **#7 `auth/login-pre-auth-account-status-oracle`**: `AuthService.login`에 더미 BCrypt 해시 비교 및 비밀번호 검증 이후 `validateActiveUser` 실행으로 사전 인증 403 상태 오라클·타이밍 차이 차단
+    - **테스트 검증**: `docker compose config` 평문 미노출·루프백 바인딩 확인, `./gradlew test` 전체 **27/27 통과**(`core-api` 23/23 — 신규 `AuthSecurityHardeningIntegrationTest` 5건은 `--requirepass` Redis 7 포함 — + `mock-card-server` 4/4)
 
 ---
 
 ## 2. Git 커밋 및 푸시 현황
-- 원격 저장소(`origin/main`) 반영 완료: `fbfeec7` ~ `120d95f` (1~3주차 구현·벤치마크·문서 전체)
-- 마무리 패키징 커밋: `README.md` 작성 및 `docs/PROGRESS.md` 최종 갱신
+- 원격 저장소(`origin/main`) 기준 베이스 커밋: `6f0fcab` (`README.md` 최종 패키징 및 1~3주차 전체)
+- 로컬 최신 작업: 1순위 보안 패치 7건 + 신규 통합 테스트(`AuthSecurityHardeningIntegrationTest`) 커밋 반영 (비추적 `skills/`는 커밋 제외 유지)
 
 ---
 
 ## 3. 로컬 환경 특이사항 (반드시 기억)
 - **로컬 MySQL 포트**: `3308` 사용 중 (`finguard-mysql`, healthy). 현재 Flyway `V1` + `V2` 적용 완료 및 500,000건 벤치마크 데이터 적재 상태.
-- **로컬 Redis 포트**: `6379` (`finguard-redis`, healthy)
+- **로컬 Redis 포트**: `6379` (`finguard-redis`). `docker-compose.yml`에 `REDIS_PASSWORD` 필수화가 적용되었으므로 로컬 `docker compose up` 재기동 전 루트 `.env`에 `REDIS_PASSWORD=<로컬비밀번호>` 추가 필요.
 - **로컬 Docker Engine 29.x + Testcontainers 호환**:
   - `core-api/src/test/resources/docker-java.properties`에 `api.version=1.44` 설정 유지
 - `.env.example`은 공유 템플릿이므로 기본값 `DB_PORT=3306` 유지
+- **다음 패치·테스트 세션 전 확인 사항**: 셸 `PATH`/`JAVA_HOME`에 **JDK 21** 노출 여부(`java -version`) 및 **Docker 데몬 실행 상태**(`docker ps`) 확인 필요 (`./gradlew` 래퍼는 저장소 포함)
 
 ---
 
-## 4. 완료 상태 및 향후 확장 여지 (선택)
-- **1~3주차 핵심 범위 및 포트폴리오 패키징 완료** (`core-api` 18건 + `mock-card-server` 4건 테스트 전체 통과)
-- 향후 확장 시(선택): `.env.example`에 예약된 `LLM_API_KEY` 기반 지출 리포트/이상거래 자연어 요약(4주차 옵션) 또는 GitHub Actions CI 워크플로우 추가 검토 가능
+## 4. 보안 감사 후속 패치 백로그 및 다음 세션 핸드오프
+
+> `run-1` + `run-2` 중복 제거 총 **16건의 `needs_validation` 리드** 중 **1순위 7건 완료**, 잔여 **2순위 9건** 진행 예정.
+
+### [1순위 세션 — 완료] 인증 · 암호화 · 컨테이너/인프라 패치 (7/7 완료)
+1. ~~**`crypto/bcrypt-72-byte-utf8-truncation`**~~ *(완료)*
+2. ~~**`deploy/mysql-0.0.0.0-plaintext-mitm-jdbc`**~~ *(완료)*
+3. ~~**`deploy/mysql-healthcheck-root-password-cli-exposure`**~~ *(완료)*
+4. ~~**`deploy/redis-unauthenticated-0.0.0.0-session-cache-exposure`**~~ *(완료)*
+5. ~~**`auth/access-jwt-unrevoked-after-logout-or-deactivation`**~~ *(완료)*
+6. ~~**`auth/refresh-token-non-atomic-rotation-race`**~~ *(완료)*
+7. ~~**`auth/login-pre-auth-account-status-oracle`**~~ *(완료)*
+
+### [2순위 세션 — 다음 작업] 가용성 · DoS · 카드 동기화 · 외부 어댑터 패치 (9건)
+8. **`dos/notification-retry-stuck-processing-no-lease-recovery`**: `notification_retries` 리스 만료 컬럼/복구 쿼리 추가 및 `NotificationRetryScheduler.processDueRetries` 항목별 `try/catch` 격리
+9. **`dos/transaction-query-amplification-hikari-starvation`**: `merchantKeyword` 길이 상한 및 LIKE 와일드카드(`%`, `_`, `\`) 이스케이프, `page`/기간(`from`~`to`) 상한, `TransactionPageResponse.of` `page + 1` int 오버플로우 수정, JDBC/JPA 쿼리 타임아웃 설정
+10. **`dos/alert-analyze-unbounded-heap-db-and-async-queue-exhaustion`**: `AlertDetectionService` 분석 기간 상한·페이지/청크 처리·`alerts(transaction_id, alert_type)` 유니크 제약(Flyway `V3`), `AsyncConfig` 거부 정책 보완 및 테넌트 공정성 개선
+11. **`dos/card-sync-unbounded-heap-buffering-and-concurrent-sync-amplification`**: `CardAAdapter`/`CardBAdapter` 총 건수·페이지당 건수·전체 데드라인 상한 및 커서 순환 집합(`Set`) 탐지, 카드별 동시 동기화 배타 락 적용
+12. **`run-1` 카드/외부어댑터 이월 5건** (`run-1/NEEDS-VALIDATION.md` 참조):
+    - `card/cross-user-shared-card-token-registration`
+    - `card/disconnect-sync-toctou-resurrection`
+    - `card/external-cursor-uri-template-injection`
+    - `card/external-tx-unvalidated-batch-poison-pill`
+    - `card/resilience4j-cross-tenant-bulkhead-cb-dos`
+
+### [하드닝 권고 4건 및 향후 작업]
+- `AesCryptoService` AES-GCM/HMAC-SHA256 키 파생 분리(HKDF) 및 GCM AAD 바인딩, 운영 프로파일 Swagger UI 비활성화, 외부 카드 `baseUrl` 운영 프로파일 `https://` 스킴 강제 (`application-prod.yml`의 `org.hibernate.SQL: warn`은 1순위에서 선반영)
+- 패치 + Testcontainers 회귀 테스트 통과 후 새 커밋 기준 `run-3` 재감사 수행 (선택: 4주차 `LLM_API_KEY` 요약 기능 또는 GitHub Actions CI)
+

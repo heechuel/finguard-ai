@@ -122,6 +122,14 @@ public class NotificationRetry extends BaseTimeEntity {
         }
     }
 
+    /**
+     * 비활성화되었거나 탈퇴한 계정의 대기 알림을 발송하지 않고 즉시 종결(DEAD_LETTER)한다.
+     */
+    public void cancelForInactiveUser(String reason) {
+        this.status = NotificationStatus.DEAD_LETTER;
+        this.lastErrorMessage = truncateError(reason);
+    }
+
     private static String truncateError(String errorMessage) {
         if (errorMessage == null || errorMessage.length() <= 500) {
             return errorMessage;

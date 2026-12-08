@@ -2,6 +2,7 @@ package com.finguard.coreapi.domain.user.controller;
 
 import com.finguard.coreapi.domain.user.dto.UserProfileResponse;
 import com.finguard.coreapi.domain.user.entity.User;
+import com.finguard.coreapi.domain.user.entity.UserStatus;
 import com.finguard.coreapi.domain.user.repository.UserRepository;
 import com.finguard.coreapi.global.common.ApiResponse;
 import com.finguard.coreapi.global.error.BusinessException;
@@ -34,6 +35,9 @@ public class UserController {
     ) {
         User user = userRepository.findById(authenticatedUser.userId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.USER_INACTIVE);
+        }
         return ResponseEntity.ok(ApiResponse.ok(UserProfileResponse.from(user)));
     }
 }

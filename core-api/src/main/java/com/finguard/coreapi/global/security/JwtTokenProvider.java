@@ -26,6 +26,7 @@ public class JwtTokenProvider {
     private static final String CLAIM_EMAIL = "email";
     private static final String CLAIM_ROLE = "role";
     private static final String CLAIM_TYPE = "type";
+    private static final String CLAIM_ISSUED_AT_MS = "iat_ms";
     private static final int MIN_HMAC_KEY_BYTES = 32;
 
     private final SecretKey secretKey;
@@ -40,15 +41,20 @@ public class JwtTokenProvider {
     }
 
     public String createAccessToken(Long userId, String email, UserRole role) {
-        Instant now = Instant.now();
-        Instant expiry = now.plusMillis(accessTokenTtlMs);
+        return createAccessToken(userId, email, role, System.currentTimeMillis());
+    }
+
+    public String createAccessToken(Long userId, String email, UserRole role, long issuedAtMs) {
+        Instant issuedAt = Instant.ofEpochMilli(issuedAtMs);
+        Instant expiry = issuedAt.plusMillis(accessTokenTtlMs);
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(userId))
                 .claim(CLAIM_EMAIL, email)
                 .claim(CLAIM_ROLE, role.name())
                 .claim(CLAIM_TYPE, TOKEN_TYPE_ACCESS)
-                .issuedAt(Date.from(now))
+                .claim(CLAIM_ISSUED_AT_MS, issuedAtMs)
+                .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiry))
                 .signWith(secretKey)
                 .compact();
@@ -68,16 +74,32 @@ public class JwtTokenProvider {
     }
 
     public AuthenticatedUser parseAccessToken(String token) {
+        return parseAccessTokenDetails(token).user();
+    }
+
+    public AccessTokenClaims parseAccessTokenDetails(String token) {
         Claims claims = parseClaims(token);
         validateTokenType(claims, TOKEN_TYPE_ACCESS);
         try {
             Long userId = Long.parseLong(claims.getSubject());
             String email = claims.get(CLAIM_EMAIL, String.class);
             String roleName = claims.get(CLAIM_ROLE, String.class);
-            if (email == null || roleName == null) {
+            String jti = claims.getId();
+            Date expiration = claims.getExpiration();
+            if (email == null || roleName == null || jti == null || jti.isBlank() || expiration == null) {
                 throw new BusinessException(ErrorCode.INVALID_TOKEN);
             }
-            return new AuthenticatedUser(userId, email, UserRole.valueOf(roleName));
+            Long issuedAtMsClaim = claims.get(CLAIM_ISSUED_AT_MS, Long.class);
+            long issuedAtMs;
+            if (issuedAtMsClaim != null) {
+                issuedAtMs = issuedAtMsClaim;
+            } else if (claims.getIssuedAt() != null) {
+                issuedAtMs = claims.getIssuedAt().getTime();
+            } else {
+                throw new BusinessException(ErrorCode.INVALID_TOKEN);
+            }
+            AuthenticatedUser user = new AuthenticatedUser(userId, email, UserRole.valueOf(roleName));
+            return new AccessTokenClaims(user, jti, issuedAtMs, expiration.toInstant());
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(ErrorCode.INVALID_TOKEN, ex);
         }
@@ -97,8 +119,23 @@ public class JwtTokenProvider {
         return accessTokenTtlMs / 1000L;
     }
 
+    public long getAccessTokenTtlMs() {
+        return accessTokenTtlMs;
+    }
+
     public long getRefreshTokenTtlMs() {
         return refreshTokenTtlMs;
+    }
+
+    /**
+     * Access JWT 파싱 결과(사용자 식별 정보 + 폐기 검증용 jti/발급시각/만료시각).
+     */
+    public record AccessTokenClaims(
+            AuthenticatedUser user,
+            String jti,
+            long issuedAtMs,
+            Instant expiresAt
+    ) {
     }
 
     private Claims parseClaims(String token) {

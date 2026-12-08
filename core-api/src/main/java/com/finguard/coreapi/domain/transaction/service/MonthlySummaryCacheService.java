@@ -68,15 +68,28 @@ public class MonthlySummaryCacheService {
     }
 
     /**
-     * 거래내역 증분 동기화 완료 시 해당 사용자의 모든 월별 집계 캐시를 비블로킹 UNLINK로 무효화한다.
+     * 거래내역 증분 동기화·로그아웃·계정 비활성화 시 해당 사용자의 모든 월별 집계 캐시를 비블로킹 UNLINK로 무효화한다.
+     * Redis 인덱스 Set 오염에 대비해 반드시 {@code finguard:summary:monthly:{userId}:} 접두사가 일치하는 키만 삭제한다.
      */
     public void evictUserSummaries(Long userId) {
         String indexKey = buildUserIndexKey(userId);
+        String expectedPrefix = SUMMARY_KEY_PREFIX + userId + ":";
         try {
             Set<String> keys = redisTemplate.opsForSet().members(indexKey);
             List<String> toDelete = new ArrayList<>();
+            int rejectedCount = 0;
             if (keys != null && !keys.isEmpty()) {
-                toDelete.addAll(keys);
+                for (String key : keys) {
+                    if (key != null && key.startsWith(expectedPrefix)) {
+                        toDelete.add(key);
+                    } else {
+                        rejectedCount++;
+                    }
+                }
+            }
+            if (rejectedCount > 0) {
+                log.warn("월별 집계 캐시 인덱스에서 허용되지 않은 키 {}건이 감지되어 UNLINK에서 제외되었습니다: userId={}",
+                        rejectedCount, userId);
             }
             toDelete.add(indexKey);
             redisTemplate.unlink(toDelete);

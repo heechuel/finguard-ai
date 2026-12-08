@@ -8,8 +8,11 @@ import com.finguard.coreapi.domain.auth.dto.TokenResponse;
 import com.finguard.coreapi.domain.auth.service.AuthService;
 import com.finguard.coreapi.global.common.ApiResponse;
 import com.finguard.coreapi.global.security.AuthenticatedUser;
+import com.finguard.coreapi.global.security.JwtAuthenticationFilter;
+import com.finguard.coreapi.global.security.JwtTokenProvider.AccessTokenClaims;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -50,10 +53,15 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.ok(authService.refresh(request)));
     }
 
-    @Operation(summary = "로그아웃", description = "Redis에 저장된 Refresh Token을 즉시 무효화합니다.")
+    @Operation(summary = "로그아웃", description = "Refresh Token·Access JWT 및 사용자 캐시를 즉시 무효화합니다.")
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(@AuthenticationPrincipal AuthenticatedUser user) {
-        authService.logout(user.userId());
+    public ResponseEntity<ApiResponse<Void>> logout(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            HttpServletRequest request
+    ) {
+        Object attr = request.getAttribute(JwtAuthenticationFilter.ACCESS_TOKEN_CLAIMS_ATTR);
+        AccessTokenClaims accessTokenClaims = (attr instanceof AccessTokenClaims claims) ? claims : null;
+        authService.logout(user.userId(), accessTokenClaims);
         return ResponseEntity.ok(ApiResponse.ok());
     }
 }

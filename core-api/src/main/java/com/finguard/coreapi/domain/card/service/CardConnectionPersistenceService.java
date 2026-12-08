@@ -10,6 +10,7 @@ import com.finguard.coreapi.domain.card.repository.CardConnectionRepository;
 import com.finguard.coreapi.domain.transaction.repository.TransactionBatchRepository;
 import com.finguard.coreapi.domain.transaction.repository.TransactionRepository;
 import com.finguard.coreapi.domain.user.entity.User;
+import com.finguard.coreapi.domain.user.entity.UserStatus;
 import com.finguard.coreapi.domain.user.repository.UserRepository;
 import com.finguard.coreapi.global.error.BusinessException;
 import com.finguard.coreapi.global.error.ErrorCode;
@@ -52,6 +53,12 @@ public class CardConnectionPersistenceService {
             String encryptedCardToken,
             String tokenFingerprint
     ) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.USER_INACTIVE);
+        }
+
         Optional<CardConnection> existing =
                 cardConnectionRepository.findByUserIdAndTokenFingerprint(userId, tokenFingerprint);
         if (existing.isPresent()) {
@@ -62,9 +69,6 @@ public class CardConnectionPersistenceService {
             connection.reconnect(cardAlias, maskedCardNumber, encryptedCardToken);
             return CardConnectionResponse.from(connection);
         }
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         CardConnection connection = CardConnection.connect(
                 user,
