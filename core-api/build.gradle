@@ -22,6 +22,10 @@ dependencies {
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
 
+    // Resilience4j (외부 카드사 장애·지연 격리: CircuitBreaker / Retry / Bulkhead)
+    implementation 'io.github.resilience4j:resilience4j-spring-boot3:2.2.0'
+    implementation 'org.springframework.boot:spring-boot-starter-aop'
+
     // Swagger UI (SpringDoc)
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.5'
 

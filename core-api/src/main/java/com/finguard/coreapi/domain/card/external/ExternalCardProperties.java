@@ -9,7 +9,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record ExternalCardProperties(
         String mockCardBaseUrl,
         int syncPageSize,
-        int syncOverlapSeconds
+        int syncOverlapSeconds,
+        int connectTimeoutMs,
+        int readTimeoutMs
 ) {
     public ExternalCardProperties {
         if (syncPageSize <= 0) {
@@ -17,6 +19,12 @@ public record ExternalCardProperties(
         }
         if (syncOverlapSeconds < 0) {
             syncOverlapSeconds = 300;
+        }
+        if (connectTimeoutMs <= 0) {
+            connectTimeoutMs = 1_000;
+        }
+        if (readTimeoutMs <= 0) {
+            readTimeoutMs = 2_000;
         }
     }
 }

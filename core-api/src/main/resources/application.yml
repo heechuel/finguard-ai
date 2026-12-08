@@ -48,6 +48,8 @@ finguard:
     mock-card-base-url: ${MOCK_CARD_BASE_URL:http://localhost:8081}
     sync-page-size: 100
     sync-overlap-seconds: 300
+    connect-timeout-ms: 1000
+    read-timeout-ms: 2000
   detection:
     high-amount-threshold: 1000000
     rapid-repeat-window-minutes: 5
@@ -62,6 +64,63 @@ finguard:
     scheduler-enabled: true
   cache:
     monthly-summary-ttl-seconds: 600
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 6
+        minimum-number-of-calls: 4
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 1500ms
+        slow-call-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - com.finguard.coreapi.domain.card.external.ExternalCardTransientException
+        ignore-exceptions:
+          - com.finguard.coreapi.global.error.BusinessException
+          - io.github.resilience4j.bulkhead.BulkheadFullException
+    instances:
+      cardA:
+        base-config: default
+      cardB:
+        base-config: default
+  retry:
+    configs:
+      default:
+        max-attempts: 2
+        wait-duration: 150ms
+        retry-exceptions:
+          - com.finguard.coreapi.domain.card.external.ExternalCardTransientException
+        ignore-exceptions:
+          - com.finguard.coreapi.domain.card.external.ExternalCardTimeoutException
+          - com.finguard.coreapi.global.error.BusinessException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+          - io.github.resilience4j.bulkhead.BulkheadFullException
+    instances:
+      cardA:
+        base-config: default
+      cardB:
+        base-config: default
+  bulkhead:
+    configs:
+      default:
+        max-concurrent-calls: 5
+        max-wait-duration: 0ms
+    instances:
+      cardA:
+        base-config: default
+      cardB:
+        base-config: default
+
+management:
+  health:
+    circuitbreakers:
+      enabled: true
 
 logging:
   level:

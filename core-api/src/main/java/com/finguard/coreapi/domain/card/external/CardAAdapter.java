@@ -29,6 +29,7 @@ public class CardAAdapter implements CardCompanyAdapter {
 
     private final RestClient mockCardRestClient;
     private final ExternalCardProperties properties;
+    private final ExternalCardResilienceExecutor resilienceExecutor;
 
     @Override
     public CardCompany supportedCompany() {
@@ -37,23 +38,24 @@ public class CardAAdapter implements CardCompanyAdapter {
 
     @Override
     public VerifiedCardInfo verifyCard(String plainCardToken) {
-        try {
-            CardAVerifyApiResponse response = mockCardRestClient.post()
-                    .uri("/mock/card-a/cards/verify")
-                    .header(CARD_TOKEN_HEADER, plainCardToken)
-                    .retrieve()
-                    .body(CardAVerifyApiResponse.class);
+        return resilienceExecutor.executeWithoutRetry(CardCompany.CARD_A, "verify", () -> {
+            try {
+                CardAVerifyApiResponse response = mockCardRestClient.post()
+                        .uri("/mock/card-a/cards/verify")
+                        .header(CARD_TOKEN_HEADER, plainCardToken)
+                        .retrieve()
+                        .body(CardAVerifyApiResponse.class);
 
-            if (response == null || !response.valid()) {
-                throw new BusinessException(ErrorCode.INVALID_CARD_TOKEN);
+                if (response == null || !response.valid()) {
+                    throw new BusinessException(ErrorCode.INVALID_CARD_TOKEN);
+                }
+                return new VerifiedCardInfo(CardCompany.CARD_A, response.cardName(), response.maskedCardNumber());
+            } catch (RestClientResponseException ex) {
+                throw translateHttpError("verify", ex);
+            } catch (RestClientException | java.util.concurrent.CancellationException ex) {
+                throw translateClientError("verify", ex);
             }
-            return new VerifiedCardInfo(CardCompany.CARD_A, response.cardName(), response.maskedCardNumber());
-        } catch (RestClientResponseException ex) {
-            throw translateHttpError("verify", ex);
-        } catch (RestClientException ex) {
-            log.warn("카드사 A 검증 통신 오류: type={}", ex.getClass().getSimpleName());
-            throw new BusinessException(ErrorCode.EXTERNAL_CARD_API_ERROR, ex);
-        }
+        });
     }
 
     @Override
@@ -90,34 +92,44 @@ public class CardAAdapter implements CardCompanyAdapter {
             String cursor,
             int size
     ) {
-        try {
-            return mockCardRestClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/mock/card-a/transactions")
-                            .queryParamIfPresent("from", Optional.ofNullable(from))
-                            .queryParamIfPresent("to", Optional.ofNullable(to))
-                            .queryParamIfPresent("cursor", Optional.ofNullable(cursor))
-                            .queryParam("size", size)
-                            .build())
-                    .header(CARD_TOKEN_HEADER, plainCardToken)
-                    .retrieve()
-                    .body(CardATransactionsApiResponse.class);
-        } catch (RestClientResponseException ex) {
-            throw translateHttpError("transactions", ex);
-        } catch (RestClientException ex) {
-            log.warn("카드사 A 거래조회 통신 오류: type={}", ex.getClass().getSimpleName());
-            throw new BusinessException(ErrorCode.EXTERNAL_CARD_API_ERROR, ex);
-        }
+        return resilienceExecutor.executeReadWithRetry(CardCompany.CARD_A, "transactions", () -> {
+            try {
+                return mockCardRestClient.get()
+                        .uri(uriBuilder -> uriBuilder
+                                .path("/mock/card-a/transactions")
+                                .queryParamIfPresent("from", Optional.ofNullable(from))
+                                .queryParamIfPresent("to", Optional.ofNullable(to))
+                                .queryParamIfPresent("cursor", Optional.ofNullable(cursor))
+                                .queryParam("size", size)
+                                .build())
+                        .header(CARD_TOKEN_HEADER, plainCardToken)
+                        .retrieve()
+                        .body(CardATransactionsApiResponse.class);
+            } catch (RestClientResponseException ex) {
+                throw translateHttpError("transactions", ex);
+            } catch (RestClientException | java.util.concurrent.CancellationException ex) {
+                throw translateClientError("transactions", ex);
+            }
+        });
     }
 
-    private BusinessException translateHttpError(String action, RestClientResponseException ex) {
+    private RuntimeException translateHttpError(String action, RestClientResponseException ex) {
         int status = ex.getStatusCode().value();
         if (status == HttpStatus.UNAUTHORIZED.value() || status == HttpStatus.FORBIDDEN.value()) {
             log.warn("카드사 A 인증 거부: action={}, status={}", action, status);
             return new BusinessException(ErrorCode.INVALID_CARD_TOKEN);
         }
         log.warn("카드사 A API 오류 응답: action={}, status={}", action, status);
-        return new BusinessException(ErrorCode.EXTERNAL_CARD_API_ERROR, ex);
+        return new ExternalCardTransientException("카드사 A API 오류 응답: status=" + status, ex);
+    }
+
+    private RuntimeException translateClientError(String action, RuntimeException ex) {
+        if (ExternalCardResilienceExecutor.isTimeoutException(ex)) {
+            log.warn("카드사 A 호출 타임아웃: action={}, type={}", action, ex.getClass().getSimpleName());
+            return new ExternalCardTimeoutException("카드사 A 호출 타임아웃: action=" + action, ex);
+        }
+        log.warn("카드사 A 통신 오류: action={}, type={}", action, ex.getClass().getSimpleName());
+        return new ExternalCardTransientException("카드사 A 통신 오류: action=" + action, ex);
     }
 
     private static ExternalTransaction toExternalTransaction(CardATransactionApiItem item) {
