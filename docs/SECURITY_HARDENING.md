@@ -22,7 +22,7 @@
 |---|---|---|
 | **로컬 DB/Redis 루프백 바인딩** | MySQL(`3306`)·Redis(`6379`) 포트를 `127.0.0.1`로 제한해 외부 네트워크 노출 차단 | `docker-compose.yml` |
 | **헬스체크·실행 인자 비밀번호 노출 차단** | MySQL 헬스체크에서 `-p$MYSQL_ROOT_PASSWORD` CLI 인자를 제거하고 비루트 `MYSQL_PWD` 사용, Redis는 `stdin`으로 `requirepass` 전달 및 `REDISCLI_AUTH` 헬스체크 적용 | `docker-compose.yml` |
-| **운영(`prod`) 프로파일 TLS·인증 강제** | 로컬 기본 설정과 분리된 `application-prod.yml`에서 MySQL `sslMode=VERIFY_IDENTITY`, `allowPublicKeyRetrieval=false`, Redis 비밀번호·TLS(`ssl.enabled=true`) 및 `org.hibernate.SQL: warn` 강제 | `core-api/src/main/resources/application-prod.yml`, `application.yml` |
+| **운영(`prod`) 프로파일 TLS·인증·Swagger 차단** | 로컬 기본 설정과 분리된 `application-prod.yml`에서 MySQL `sslMode=VERIFY_IDENTITY`, `allowPublicKeyRetrieval=false`, Redis 비밀번호·TLS(`ssl.enabled=true`), `org.hibernate.SQL: warn` 및 Swagger UI/OpenAPI 비활성화 강제 | `core-api/src/main/resources/application-prod.yml`, `application.yml` |
 | **캐시 무효화 키 prefix 검증** | 월별 집계 캐시 무효화 시 사용자별 Set에서 조회된 키가 `finguard:summary:monthly:{userId}:` prefix와 일치하는 경우에만 `UNLINK` 수행 | `MonthlySummaryCacheService` |
 
 ---

@@ -18,3 +18,10 @@ spring:
 logging:
   level:
     org.hibernate.SQL: warn
+
+# 운영 환경에서는 Swagger UI 및 OpenAPI 스펙 노출을 비활성화한다.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

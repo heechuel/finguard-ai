@@ -4,6 +4,7 @@
 >
 > *현재 저장소는 금융 데이터 파이프라인·성능·장애 격리·보안 코어 백엔드 구현에 집중했으며, 향후 규칙 기반 탐지 결과를 LLM 소비 리포트로 확장할 수 있는 구조로 설계했습니다.*
 
+[![CI](https://github.com/heechuel/finguard-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/heechuel/finguard-ai/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-21-007396?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.4.5-6DB33F?logo=springboot&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)
