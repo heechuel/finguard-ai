@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """
-FinGuard AI 3주차 HTTP End-to-End 벤치마크 (Redis Cache-Aside + Offset vs Keyset API)
+FinGuard AI HTTP End-to-End 벤치마크 (Redis Cache-Aside + Offset vs Keyset API)
 - 대상: 로컬 실행 중인 core-api (http://localhost:8080) + 50만 건 MySQL + Redis 7
 - 측정 항목:
   1. 월별 지출 집계 API (GET /api/v1/transactions/summary/monthly?month=2026-12)
      - Cache Miss (매회 Redis 키 삭제 -> V2 커버링 인덱스 DB 집계 + 캐시 적재)
      - Cache Hit (Redis Cache-Aside 히트, DB 커넥션 점유 0회)
-  2. 딥 페이지 거래내역 조회 API (40,001~40,020번째 행)
-     - Offset API (GET /api/v1/transactions?page=2000&size=20)
+  2. 딥 페이지 거래내역 조회 API
+     - Offset API (GET /api/v1/transactions?page=<OFFSET_BENCH_PAGE>&size=20, 기본값 500: DoS 방어 상한 준수)
      - Keyset API (GET /api/v1/transactions/cursor?cursorTransactedAt=...&cursorId=...&size=20)
 """
 
 import json
 import math
+import os
 import subprocess
 import time
 import urllib.error
@@ -23,6 +24,8 @@ BASE_URL = "http://localhost:8080"
 BENCH_EMAIL = "bench1@finguard.ai"
 BENCH_PASS = "BenchPass123!"
 TEMP_EMAIL = "bench_hash_helper@finguard.ai"
+# DoS 방어 정책(MAX_OFFSET_PAGE = 500) 준수 기본값. 필요 시 OFFSET_BENCH_PAGE 환경변수로 조정 가능
+OFFSET_BENCH_PAGE = int(os.environ.get("OFFSET_BENCH_PAGE", "500"))
 
 
 def http_json(method: str, path: str, body: dict | None = None, token: str | None = None) -> tuple[int, dict, float]:
@@ -63,7 +66,8 @@ def ensure_bench1_password_and_login() -> tuple[int, str]:
     out = subprocess.check_output(
         [
             "docker", "exec", "finguard-mysql", "sh", "-c",
-            f'mysql -N -B -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "{sql}"',
+            'MYSQL_PWD="$MYSQL_PASSWORD" mysql -N -B -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "$1"',
+            "--", sql,
         ],
         text=True,
     ).strip()
@@ -80,7 +84,11 @@ def clear_redis_summary_key(user_id: int, month: str) -> None:
     key = f"finguard:summary:monthly:{user_id}:{month}"
     idx = f"finguard:summary:monthly:keys:{user_id}"
     subprocess.check_call(
-        ["docker", "exec", "finguard-redis", "redis-cli", "UNLINK", key, idx],
+        [
+            "docker", "exec", "finguard-redis", "sh", "-c",
+            'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli UNLINK "$1" "$2"',
+            "--", key, idx,
+        ],
         stdout=subprocess.DEVNULL,
     )
 
@@ -117,10 +125,10 @@ def main() -> None:
         assert status == 200 and body["success"] is True
         hit_samples.append(ms)
 
-    # 2-A. 딥 페이지 Offset API (page=2000, size=20 -> OFFSET 40000 + COUNT(*))
+    # 2-A. 딥 페이지 Offset API (DoS 방어 상한 내 최대 페이지 기준)
     offset_samples = []
     for _ in range(15):
-        status, body, ms = http_json("GET", "/api/v1/transactions?page=2000&size=20", token=token)
+        status, body, ms = http_json("GET", f"/api/v1/transactions?page={OFFSET_BENCH_PAGE}&size=20", token=token)
         assert status == 200 and len(body["data"]["items"]) == 20
         offset_samples.append(ms)
 
@@ -139,7 +147,7 @@ def main() -> None:
     print("\n================ HTTP E2E SUMMARY ================")
     summarize("Monthly Summary API (Cache Miss, V2 Covering Index DB)", miss_samples)
     summarize("Monthly Summary API (Cache Hit, Redis Cache-Aside)", hit_samples)
-    summarize("Deep-Page List API (Offset page=2000, V2)", offset_samples)
+    summarize(f"Deep-Page List API (Offset page={OFFSET_BENCH_PAGE}, V2)", offset_samples)
     summarize("Deep-Page List API (Keyset cursor row 40,000, V2)", keyset_samples)
 
 

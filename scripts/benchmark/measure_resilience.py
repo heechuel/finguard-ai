@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FinGuard AI 3주차 외부 카드사 장애·지연 격리 벤치마크 (Resilience4j Before vs After)
+FinGuard AI 외부 카드사 장애·지연 격리 벤치마크 (Resilience4j Before vs After)
 - 대상: core-api (http://localhost:8080) + mock-card-server (http://localhost:8081)
 - 시나리오:
   1. 카드사 A 지연 장애(delayMs=3500ms) 하에 동시 10스레드 x 총 20건 동기화 요청

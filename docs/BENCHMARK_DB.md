@@ -61,7 +61,7 @@
 |---|---:|---:|---:|---|
 | **월별 지출 집계 API — Cache Miss**<br>(`GET /api/v1/transactions/summary/monthly?month=2026-12`, V2 Covering Index DB) | 22.13 ms | 21.71 ms | 24.25 ms | V2 커버링 인덱스 기반 2개 집계 쿼리 + Redis 적재 |
 | **월별 지출 집계 API — Cache Hit**<br>(`Redis Cache-Aside`, DB 커넥션 점유 0회) | **3.69 ms** | **3.72 ms** | **4.31 ms** | **Avg 83.3% 단축 (6.0배)**, P95 **82.2% 단축** + DB 커넥션 풀 부하 0 |
-| **딥 페이지 거래내역 조회 — Offset API**<br>(`GET /api/v1/transactions?page=2000&size=20`, V2) | 117.00 ms | 110.42 ms | 178.71 ms | `COUNT(*)` + `OFFSET 40000` 스킵 비용 발생 |
+| **딥 페이지 거래내역 조회 — Offset API**<br>(`GET /api/v1/transactions?page=2000&size=20`, V2) | 117.00 ms | 110.42 ms | 178.71 ms | `COUNT(*)` + `OFFSET 40000` 스킵 비용 발생 *(벤치마크 이후 DoS 방어를 위해 Offset `page <= 500` 상한 적용, 딥 페이지는 `/cursor` 사용)* |
 | **딥 페이지 거래내역 조회 — Keyset API**<br>(`GET /api/v1/transactions/cursor?...&size=20`, V2) | **14.11 ms** *(단발 GC 1회 포함)* | **8.16 ms** | **12.46 ms** | **P50 92.6% 단축 (13.5배)**, **P95 93.0% 단축 (14.3배)** |
 
 ---
@@ -118,7 +118,7 @@
 
 ```bash
 # 1. 50만 건 시드 적재 (로컬 Docker MySQL)
-docker exec -i finguard-mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < scripts/benchmark/seed_500k.sql
+docker exec -i finguard-mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"' < scripts/benchmark/seed_500k.sql
 
 # 2. SQL 벤치마크 실행 (V2 마이그레이션 전/후)
 python3 scripts/benchmark/measure_db.py "AFTER_V2_INDEXES"

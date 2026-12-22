@@ -29,7 +29,7 @@ dependencies {
     // Swagger UI (SpringDoc)
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.5'
 
-    // Testcontainers (Day 6 통합 테스트용 사전 세팅)
+    // Testcontainers (MySQL 8.0 / Redis 7 통합 테스트)
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'org.testcontainers:mysql'

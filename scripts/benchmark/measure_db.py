@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FinGuard AI 3주차 DB 성능 Before/After 정밀 실측 스크립트.
+FinGuard AI DB 성능 Before/After 정밀 실측 스크립트.
 로컬 Docker MySQL 8.0(finguard-mysql)에서 동일 쿼리(Q1~Q4 + Keyset)의
 EXPLAIN ANALYZE 결과 및 워밍업 후 반복 실행 시간(Avg / P50 / P95 ms)을 측정한다.
 """
@@ -14,7 +14,7 @@ import time
 def run_mysql(sql: str) -> str:
     cmd = [
         "docker", "exec", "finguard-mysql", "sh", "-c",
-        'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -B -e "$1"',
+        'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -N -B -e "$1"',
         "--", sql
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, check=True)
@@ -24,7 +24,7 @@ def run_mysql(sql: str) -> str:
 def run_mysql_raw(sql: str) -> str:
     cmd = [
         "docker", "exec", "finguard-mysql", "sh", "-c",
-        'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "$1"',
+        'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "$1"',
         "--", sql
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, check=True)

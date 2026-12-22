@@ -42,3 +42,10 @@ out/
 .env.*.local
 !.env.example
 
+### OS & Local Tooling ###
+.DS_Store
+skills/
+__pycache__/
+*.py[cod]
+
+
