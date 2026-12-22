@@ -10,7 +10,8 @@ public record NotificationProperties(
         long retryBaseDelaySeconds,
         long retryPollIntervalMs,
         int retryBatchSize,
-        boolean schedulerEnabled
+        boolean schedulerEnabled,
+        long processingLeaseSeconds
 ) {
     public NotificationProperties {
         if (retryBaseDelaySeconds <= 0) {
@@ -21,6 +22,9 @@ public record NotificationProperties(
         }
         if (retryBatchSize <= 0) {
             retryBatchSize = 50;
+        }
+        if (processingLeaseSeconds <= 0) {
+            processingLeaseSeconds = 60L;
         }
     }
 }

@@ -28,6 +28,10 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setMaxPoolSize(8);
         executor.setQueueCapacity(200);
         executor.setThreadNamePrefix("notification-async-");
+        executor.setRejectedExecutionHandler((runnable, poolExecutor) ->
+                log.warn("비동기 알림 스레드 풀 큐 포화로 즉시 실행 생략 — DB 재시도 스케줄러가 후속 처리합니다. active={}, queueSize={}",
+                        poolExecutor.getActiveCount(), poolExecutor.getQueue().size())
+        );
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
         executor.initialize();

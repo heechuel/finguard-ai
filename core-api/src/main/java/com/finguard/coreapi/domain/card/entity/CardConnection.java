@@ -2,6 +2,8 @@ package com.finguard.coreapi.domain.card.entity;
 
 import com.finguard.coreapi.domain.user.entity.User;
 import com.finguard.coreapi.global.entity.BaseTimeEntity;
+import com.finguard.coreapi.global.error.BusinessException;
+import com.finguard.coreapi.global.error.ErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,10 +12,12 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -31,6 +35,12 @@ import lombok.NoArgsConstructor;
                 @UniqueConstraint(
                         name = "uk_card_connections_user_fingerprint",
                         columnNames = {"user_id", "token_fingerprint"}
+                )
+        },
+        indexes = {
+                @Index(
+                        name = "idx_card_connections_fingerprint_status",
+                        columnList = "token_fingerprint, status"
                 )
         }
 )
@@ -68,6 +78,10 @@ public class CardConnection extends BaseTimeEntity {
     @Column(name = "last_synced_at")
     private Instant lastSyncedAt;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     private CardConnection(
             User user,
             CardCompany cardCompany,
@@ -104,11 +118,19 @@ public class CardConnection extends BaseTimeEntity {
     }
 
     public void markSynced(Instant syncedAt) {
-        this.lastSyncedAt = syncedAt;
+        if (this.status == CardConnectionStatus.DISCONNECTED) {
+            throw new BusinessException(ErrorCode.CARD_CONNECTION_DISCONNECTED);
+        }
+        if (this.lastSyncedAt == null || (syncedAt != null && syncedAt.isAfter(this.lastSyncedAt))) {
+            this.lastSyncedAt = syncedAt;
+        }
         this.status = CardConnectionStatus.ACTIVE;
     }
 
     public void markSyncFailed() {
+        if (this.status == CardConnectionStatus.DISCONNECTED) {
+            return;
+        }
         this.status = CardConnectionStatus.SYNC_FAILED;
     }
 

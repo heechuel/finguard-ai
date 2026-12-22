@@ -36,7 +36,8 @@ public class NotificationRetryPersistenceService {
      */
     @Transactional
     public Optional<DispatchTarget> claimAndLoad(Long retryId) {
-        int updated = retryRepository.claimForProcessing(retryId);
+        Instant leaseExpiresAt = Instant.now().plusSeconds(properties.processingLeaseSeconds());
+        int updated = retryRepository.claimForProcessing(retryId, leaseExpiresAt);
         if (updated == 0) {
             return Optional.empty();
         }
@@ -62,6 +63,22 @@ public class NotificationRetryPersistenceService {
                 alert.getMessage()
         );
         return Optional.of(new DispatchTarget(retry.getId(), retry.getChannel(), payload));
+    }
+
+    /**
+     * 워커 크래시·DB 커넥션 고갈 등으로 리스가 만료된 PROCESSING 행을 PENDING 또는 DEAD_LETTER로 회수한다.
+     */
+    @Transactional
+    public int recoverExpiredLeases(Instant now) {
+        int deadLettered = retryRepository.deadLetterExpiredProcessing(
+                now,
+                "처리 리스 만료로 최대 재시도 횟수를 초과해 종결되었습니다."
+        );
+        int requeued = retryRepository.requeueExpiredProcessing(
+                now,
+                "이전 워커 처리 리스 만료로 재시도 큐로 복구되었습니다."
+        );
+        return deadLettered + requeued;
     }
 
     @Transactional

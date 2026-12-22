@@ -58,10 +58,16 @@ public class TransactionBatchRepository {
         if (transactions == null || transactions.isEmpty()) {
             return;
         }
+        List<ExternalTransaction> sanitized = transactions.stream()
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        if (sanitized.isEmpty()) {
+            return;
+        }
         LocalDateTime utcNow = toUtcLocalDateTime(now);
-        for (int start = 0; start < transactions.size(); start += BATCH_CHUNK_SIZE) {
-            int end = Math.min(start + BATCH_CHUNK_SIZE, transactions.size());
-            List<ExternalTransaction> chunk = transactions.subList(start, end);
+        for (int start = 0; start < sanitized.size(); start += BATCH_CHUNK_SIZE) {
+            int end = Math.min(start + BATCH_CHUNK_SIZE, sanitized.size());
+            List<ExternalTransaction> chunk = sanitized.subList(start, end);
             executeChunk(userId, cardConnectionId, chunk, utcNow);
         }
     }

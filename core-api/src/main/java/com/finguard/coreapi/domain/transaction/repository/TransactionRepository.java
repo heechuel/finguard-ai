@@ -4,6 +4,8 @@ import com.finguard.coreapi.domain.transaction.entity.Transaction;
 import com.finguard.coreapi.domain.transaction.entity.TransactionStatus;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -21,5 +23,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             TransactionStatus status,
             Instant from,
             Instant toExclusive
+    );
+
+    Slice<Transaction> findByUserIdAndStatusAndTransactedAtGreaterThanEqualAndTransactedAtLessThanOrderByTransactedAtAscIdAsc(
+            Long userId,
+            TransactionStatus status,
+            Instant from,
+            Instant toExclusive,
+            Pageable pageable
     );
 }

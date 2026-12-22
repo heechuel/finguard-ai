@@ -12,6 +12,7 @@ import com.finguard.coreapi.domain.transaction.repository.TransactionQueryReposi
 import com.finguard.coreapi.domain.transaction.repository.TransactionRepository;
 import com.finguard.coreapi.global.error.BusinessException;
 import com.finguard.coreapi.global.error.ErrorCode;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -31,11 +32,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class TransactionQueryService {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_OFFSET_PAGE = 500;
+    private static final long MAX_QUERY_RANGE_DAYS = 366L;
+    private static final int MAX_MERCHANT_KEYWORD_LENGTH = 50;
+    private static final int READ_TX_TIMEOUT_SECONDS = 5;
 
     private final TransactionRepository transactionRepository;
     private final MonthlySummaryCacheService monthlySummaryCacheService;
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, timeout = READ_TX_TIMEOUT_SECONDS)
     public TransactionPageResponse searchTransactions(
             Long userId,
             TransactionSearchCondition condition,
@@ -47,7 +52,7 @@ public class TransactionQueryService {
         return transactionRepository.searchTransactions(userId, condition, page, size);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, timeout = READ_TX_TIMEOUT_SECONDS)
     public TransactionCursorPageResponse searchTransactionsByCursor(
             Long userId,
             TransactionSearchCondition condition,
@@ -118,7 +123,7 @@ public class TransactionQueryService {
         return summary;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, timeout = READ_TX_TIMEOUT_SECONDS)
     public PeriodCategorySummaryResponse getPeriodCategorySummary(
             Long userId,
             Instant from,
@@ -130,6 +135,7 @@ public class TransactionQueryService {
                     "조회 기간(from, to)이 올바르지 않습니다. from은 to보다 이전 시각이어야 합니다."
             );
         }
+        validateMaxRange(from, toExclusive);
 
         List<CategoryAggregation> aggregations =
                 transactionRepository.aggregateApprovedByCategory(userId, from, toExclusive);
@@ -177,6 +183,12 @@ public class TransactionQueryService {
         if (page < 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "page는 0 이상이어야 합니다.");
         }
+        if (page > MAX_OFFSET_PAGE) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_INPUT_VALUE,
+                    "오프셋 페이징 page는 최대 " + MAX_OFFSET_PAGE + "까지 허용됩니다. 깊은 페이지 조회는 커서 페이징(/cursor)을 사용해주세요."
+            );
+        }
         validateSize(size);
     }
 
@@ -190,8 +202,18 @@ public class TransactionQueryService {
     }
 
     private static void validateSearchCondition(TransactionSearchCondition condition) {
-        if (condition.from() != null && condition.to() != null && condition.from().isAfter(condition.to())) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "조회 시작 시각(from)은 종료 시각(to) 이전이어야 합니다.");
+        if (condition.from() != null && condition.to() != null) {
+            if (condition.from().isAfter(condition.to())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "조회 시작 시각(from)은 종료 시각(to) 이전이어야 합니다.");
+            }
+            validateMaxRange(condition.from(), condition.to());
+        }
+        if (condition.merchantKeyword() != null
+                && condition.merchantKeyword().trim().length() > MAX_MERCHANT_KEYWORD_LENGTH) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_INPUT_VALUE,
+                    "가맹점 검색어(merchantKeyword)는 최대 " + MAX_MERCHANT_KEYWORD_LENGTH + "자까지 허용됩니다."
+            );
         }
         if (condition.minAmount() != null && condition.minAmount() < 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "최소 금액(minAmount)은 0 이상이어야 합니다.");
@@ -204,6 +226,15 @@ public class TransactionQueryService {
             throw new BusinessException(
                     ErrorCode.INVALID_INPUT_VALUE,
                     "최소 금액(minAmount)은 최대 금액(maxAmount) 이하이어야 합니다."
+            );
+        }
+    }
+
+    private static void validateMaxRange(Instant from, Instant to) {
+        if (Duration.between(from, to).compareTo(Duration.ofDays(MAX_QUERY_RANGE_DAYS)) > 0) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_INPUT_VALUE,
+                    "조회 기간(from~to)은 최대 " + MAX_QUERY_RANGE_DAYS + "일을 초과할 수 없습니다."
             );
         }
     }

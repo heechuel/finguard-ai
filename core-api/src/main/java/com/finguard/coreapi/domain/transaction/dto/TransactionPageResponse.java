@@ -19,8 +19,9 @@ public record TransactionPageResponse(
             int size,
             long totalElements
     ) {
-        int totalPages = totalElements == 0 ? 0 : (int) ((totalElements + size - 1) / size);
-        boolean hasNext = (long) (page + 1) * size < totalElements;
+        long rawTotalPages = totalElements == 0 ? 0L : (totalElements + size - 1L) / size;
+        int totalPages = rawTotalPages > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) rawTotalPages;
+        boolean hasNext = ((long) page + 1L) * size < totalElements;
         return new TransactionPageResponse(items, page, size, totalElements, totalPages, hasNext);
     }
 }

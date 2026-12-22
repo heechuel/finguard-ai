@@ -42,6 +42,10 @@ public class CardConnectionPersistenceService {
         if (existing.isPresent() && existing.get().getStatus() != CardConnectionStatus.DISCONNECTED) {
             throw new BusinessException(ErrorCode.DUPLICATE_CARD_CONNECTION);
         }
+        if (cardConnectionRepository.existsByTokenFingerprintAndUserIdNotAndStatusNot(
+                tokenFingerprint, userId, CardConnectionStatus.DISCONNECTED)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_CARD_CONNECTION, "이미 다른 계정에 연동된 카드입니다.");
+        }
     }
 
     @Transactional
@@ -59,15 +63,26 @@ public class CardConnectionPersistenceService {
             throw new BusinessException(ErrorCode.USER_INACTIVE);
         }
 
-        Optional<CardConnection> existing =
-                cardConnectionRepository.findByUserIdAndTokenFingerprint(userId, tokenFingerprint);
-        if (existing.isPresent()) {
-            CardConnection connection = existing.get();
-            if (connection.getStatus() != CardConnectionStatus.DISCONNECTED) {
+        // 동일 카드 토큰 지문에 대한 모든 행을 잠그고 교차 사용자 활성 연동 여부를 최종 검증
+        List<CardConnection> sameFingerprintRows =
+                cardConnectionRepository.findAllByTokenFingerprintForUpdate(tokenFingerprint);
+        CardConnection ownExisting = null;
+        for (CardConnection row : sameFingerprintRows) {
+            if (!row.getUser().getId().equals(userId)) {
+                if (row.getStatus() != CardConnectionStatus.DISCONNECTED) {
+                    throw new BusinessException(ErrorCode.DUPLICATE_CARD_CONNECTION, "이미 다른 계정에 연동된 카드입니다.");
+                }
+            } else {
+                ownExisting = row;
+            }
+        }
+
+        if (ownExisting != null) {
+            if (ownExisting.getStatus() != CardConnectionStatus.DISCONNECTED) {
                 throw new BusinessException(ErrorCode.DUPLICATE_CARD_CONNECTION);
             }
-            connection.reconnect(cardAlias, maskedCardNumber, encryptedCardToken);
-            return CardConnectionResponse.from(connection);
+            ownExisting.reconnect(cardAlias, maskedCardNumber, encryptedCardToken);
+            return CardConnectionResponse.from(ownExisting);
         }
 
         CardConnection connection = CardConnection.connect(
@@ -112,7 +127,7 @@ public class CardConnectionPersistenceService {
 
     @Transactional
     public CardConnectionResponse disconnect(Long userId, Long connectionId) {
-        CardConnection connection = cardConnectionRepository.findByIdAndUserId(connectionId, userId)
+        CardConnection connection = cardConnectionRepository.findByIdAndUserIdForUpdate(connectionId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CARD_CONNECTION_NOT_FOUND));
         connection.disconnect();
         return CardConnectionResponse.from(connection);
@@ -120,7 +135,7 @@ public class CardConnectionPersistenceService {
 
     @Transactional
     public void markSyncFailed(Long userId, Long connectionId) {
-        cardConnectionRepository.findByIdAndUserId(connectionId, userId)
+        cardConnectionRepository.findByIdAndUserIdForUpdate(connectionId, userId)
                 .filter(conn -> conn.getStatus() != CardConnectionStatus.DISCONNECTED)
                 .ifPresent(CardConnection::markSyncFailed);
     }
@@ -133,7 +148,8 @@ public class CardConnectionPersistenceService {
             Instant syncedFrom,
             Instant syncedTo
     ) {
-        CardConnection connection = cardConnectionRepository.findByIdAndUserId(connectionId, userId)
+        // 해지(disconnect)와 동일 행 잠금(FOR UPDATE)으로 직렬화해 DISCONNECTED 카드가 ACTIVE로 부활하는 TOCTOU 차단
+        CardConnection connection = cardConnectionRepository.findByIdAndUserIdForUpdate(connectionId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CARD_CONNECTION_NOT_FOUND));
 
         if (connection.getStatus() == CardConnectionStatus.DISCONNECTED) {

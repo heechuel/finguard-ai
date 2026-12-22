@@ -23,16 +23,51 @@ public interface NotificationRetryRepository extends JpaRepository<NotificationR
     List<NotificationRetry> findAllByAlertId(Long alertId);
 
     /**
-     * 동일 알림에 대한 중복 동시 발송을 방지하기 위해 PENDING → PROCESSING 상태를 원자적으로 선점한다.
+     * 동일 알림에 대한 중복 동시 발송을 방지하기 위해 PENDING → PROCESSING 상태를 원자적으로 선점하고 리스 만료 시각을 기록한다.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE NotificationRetry nr
-               SET nr.status = com.finguard.coreapi.domain.notification.entity.NotificationStatus.PROCESSING
+               SET nr.status = com.finguard.coreapi.domain.notification.entity.NotificationStatus.PROCESSING,
+                   nr.processingExpiresAt = :leaseExpiresAt
              WHERE nr.id = :id
                AND nr.status = com.finguard.coreapi.domain.notification.entity.NotificationStatus.PENDING
             """)
-    int claimForProcessing(@Param("id") Long id);
+    int claimForProcessing(@Param("id") Long id, @Param("leaseExpiresAt") Instant leaseExpiresAt);
+
+    /**
+     * 리스가 만료된 PROCESSING 항목 중 이번 회수로 최대 재시도 횟수에 도달한 행을 DEAD_LETTER로 종결한다.
+     * (무한 크래시 루프를 유발하는 독성 알림 격리)
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE NotificationRetry nr
+               SET nr.status = com.finguard.coreapi.domain.notification.entity.NotificationStatus.DEAD_LETTER,
+                   nr.retryCount = nr.retryCount + 1,
+                   nr.processingExpiresAt = NULL,
+                   nr.lastErrorMessage = :reason
+             WHERE nr.status = com.finguard.coreapi.domain.notification.entity.NotificationStatus.PROCESSING
+               AND (nr.processingExpiresAt IS NULL OR nr.processingExpiresAt <= :now)
+               AND (nr.retryCount + 1) >= nr.maxRetries
+            """)
+    int deadLetterExpiredProcessing(@Param("now") Instant now, @Param("reason") String reason);
+
+    /**
+     * 리스가 만료된 PROCESSING 항목 중 재시도 여유가 남은 행을 PENDING으로 되돌려 스케줄러가 재처리하도록 복구한다.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE NotificationRetry nr
+               SET nr.status = com.finguard.coreapi.domain.notification.entity.NotificationStatus.PENDING,
+                   nr.retryCount = nr.retryCount + 1,
+                   nr.nextRetryAt = :now,
+                   nr.processingExpiresAt = NULL,
+                   nr.lastErrorMessage = :reason
+             WHERE nr.status = com.finguard.coreapi.domain.notification.entity.NotificationStatus.PROCESSING
+               AND (nr.processingExpiresAt IS NULL OR nr.processingExpiresAt <= :now)
+               AND (nr.retryCount + 1) < nr.maxRetries
+            """)
+    int requeueExpiredProcessing(@Param("now") Instant now, @Param("reason") String reason);
 
     @Query("""
             SELECT nr

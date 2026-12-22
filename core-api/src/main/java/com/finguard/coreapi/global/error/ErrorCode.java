@@ -40,6 +40,8 @@ public enum ErrorCode {
     EXTERNAL_CARD_API_ERROR(HttpStatus.BAD_GATEWAY, "CARD_EXTERNAL_API_ERROR", "외부 카드사 연동 중 일시적 오류가 발생했습니다."),
     EXTERNAL_CARD_CIRCUIT_OPEN(HttpStatus.SERVICE_UNAVAILABLE, "CARD_CIRCUIT_OPEN", "외부 카드사 장애가 감지되어 요청이 일시 차단되었습니다. 잠시 후 다시 시도해주세요."),
     EXTERNAL_CARD_BULKHEAD_FULL(HttpStatus.SERVICE_UNAVAILABLE, "CARD_BULKHEAD_FULL", "외부 카드사 동시 요청 한도를 초과했습니다. 잠시 후 다시 시도해주세요."),
+    EXTERNAL_CARD_USER_CONCURRENCY_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "CARD_USER_CONCURRENCY_LIMIT", "사용자당 외부 카드사 동시 요청 한도를 초과했습니다. 잠시 후 다시 시도해주세요."),
+    CARD_SYNC_IN_PROGRESS(HttpStatus.CONFLICT, "CARD_SYNC_IN_PROGRESS", "해당 카드의 거래내역 동기화가 이미 진행 중입니다. 잠시 후 다시 시도해주세요."),
     UNSUPPORTED_CARD_COMPANY(HttpStatus.BAD_REQUEST, "CARD_UNSUPPORTED_COMPANY", "지원하지 않는 카드사입니다."),
 
     // 예산·알림

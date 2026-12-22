@@ -11,7 +11,7 @@ spring:
       - optional:file:../.env[.properties]
 
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:finguard}?sslMode=${DB_SSL_MODE:DISABLED}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:true}&serverTimezone=UTC&rewriteBatchedStatements=true
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:finguard}?sslMode=${DB_SSL_MODE:DISABLED}&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY_RETRIEVAL:true}&serverTimezone=UTC&rewriteBatchedStatements=true&connectTimeout=3000&socketTimeout=10000
     username: ${DB_USERNAME:finguard}
     password: ${DB_PASSWORD:finguard_local_pw}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -24,6 +24,7 @@ spring:
     hibernate:
       ddl-auto: validate # Flyway가 스키마의 단일 진실 공급원(SSOT)
     properties:
+      jakarta.persistence.query.timeout: 5000
       hibernate:
         format_sql: true
         jdbc.time_zone: UTC
@@ -53,6 +54,11 @@ finguard:
     sync-overlap-seconds: 300
     connect-timeout-ms: 1000
     read-timeout-ms: 2000
+    max-sync-pages: 100
+    max-sync-page-items: 500
+    max-sync-total-transactions: 5000
+    sync-deadline-ms: 15000
+    per-user-max-concurrent-calls: 2
   detection:
     high-amount-threshold: 1000000
     rapid-repeat-window-minutes: 5
@@ -65,6 +71,7 @@ finguard:
     retry-poll-interval-ms: 30000
     retry-batch-size: 50
     scheduler-enabled: true
+    processing-lease-seconds: 60
   cache:
     monthly-summary-ttl-seconds: 600
 

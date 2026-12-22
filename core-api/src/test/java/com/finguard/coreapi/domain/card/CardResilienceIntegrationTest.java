@@ -128,7 +128,7 @@ class CardResilienceIntegrationTest {
     @DisplayName("일시적 1회 503 오류는 조회 전용 Retry로 자동 복구되어 200 OK를 반환한다")
     void transient503RecoversViaRetry() throws Exception {
         String token = signupAndLogin("retry@finguard.ai", "RetryPass123!", "재시도유저");
-        long cardAId = connectCard(token, CardCompany.CARD_A, VALID_TOKEN_A, "A카드-재시도");
+        long cardAId = connectCard(token, CardCompany.CARD_A, VALID_TOKEN_A + "-retry", "A카드-재시도");
 
         // 1회차 호출만 503 실패, 2회차(Retry)에서 정상 200 반환
         CARD_A_FAIL_REMAINING.set(1);
@@ -148,8 +148,8 @@ class CardResilienceIntegrationTest {
     @DisplayName("카드사 A 연속 503 장애로 서킷이 OPEN되면 즉시 503 Fail-Fast하며 카드사 B는 격리되어 정상 동작한다")
     void circuitBreakerOpensAndIsolatesCardB() throws Exception {
         String token = signupAndLogin("isolate@finguard.ai", "IsoPass123!", "격리유저");
-        long cardAId = connectCard(token, CardCompany.CARD_A, VALID_TOKEN_A, "A카드-격리");
-        long cardBId = connectCard(token, CardCompany.CARD_B, VALID_TOKEN_B, "B카드-격리");
+        long cardAId = connectCard(token, CardCompany.CARD_A, VALID_TOKEN_A + "-iso", "A카드-격리");
+        long cardBId = connectCard(token, CardCompany.CARD_B, VALID_TOKEN_B + "-iso", "B카드-격리");
 
         // 카드사 A 지속 503 주입 (verifyCard 1회 성공 + sync 3회 실패 = 총 4호출, 실패율 75% >= 50% -> OPEN)
         CARD_A_FAIL_REMAINING.set(100);
@@ -209,7 +209,7 @@ class CardResilienceIntegrationTest {
     @DisplayName("Read Timeout(500ms) 초과 시 즉시 차단되며 Retry Storm 방지를 위해 재시도하지 않는다")
     void readTimeoutFailsWithoutRetry() throws Exception {
         String token = signupAndLogin("timeout@finguard.ai", "TimePass123!", "타임아웃유저");
-        long cardAId = connectCard(token, CardCompany.CARD_A, VALID_TOKEN_A, "A카드-타임아웃");
+        long cardAId = connectCard(token, CardCompany.CARD_A, VALID_TOKEN_A + "-timeout", "A카드-타임아웃");
 
         // Read Timeout(500ms)보다 긴 1200ms 지연 주입
         CARD_A_DELAY_MS.set(1_200L);
@@ -258,7 +258,7 @@ class CardResilienceIntegrationTest {
 
             server.createContext("/mock/card-a/cards/verify", exchange -> {
                 String token = exchange.getRequestHeaders().getFirst("X-Card-Token");
-                if (!VALID_TOKEN_A.equals(token)) {
+                if (token == null || !token.startsWith(VALID_TOKEN_A)) {
                     writeJson(exchange, 401, Map.of("error", "UNAUTHORIZED"));
                     return;
                 }
@@ -301,7 +301,7 @@ class CardResilienceIntegrationTest {
 
             server.createContext("/mock/card-b/auth/check", exchange -> {
                 String token = exchange.getRequestHeaders().getFirst("X-Card-Token");
-                if (!VALID_TOKEN_B.equals(token)) {
+                if (token == null || !token.startsWith(VALID_TOKEN_B)) {
                     writeJson(exchange, 401, Map.of("error", "UNAUTHORIZED"));
                     return;
                 }

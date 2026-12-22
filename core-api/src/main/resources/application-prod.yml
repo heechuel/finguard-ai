@@ -3,7 +3,7 @@
 spring:
   datasource:
     # 운영 환경에서는 JDBC TLS 검증(VERIFY_IDENTITY) 강제 및 평문 공개키 수신 차단
-    url: jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME}?sslMode=${DB_SSL_MODE:VERIFY_IDENTITY}&allowPublicKeyRetrieval=false&serverTimezone=UTC&rewriteBatchedStatements=true
+    url: jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME}?sslMode=${DB_SSL_MODE:VERIFY_IDENTITY}&allowPublicKeyRetrieval=false&serverTimezone=UTC&rewriteBatchedStatements=true&connectTimeout=3000&socketTimeout=10000
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 

@@ -14,10 +14,10 @@ public interface CardCompanyAdapter {
     /**
      * 카드 식별 토큰의 유효성을 외부 카드사에 검증하고 마스킹 카드 메타 정보를 반환한다.
      */
-    VerifiedCardInfo verifyCard(String plainCardToken);
+    VerifiedCardInfo verifyCard(Long userId, String plainCardToken);
 
     /**
      * 지정 기간(from ~ to, UTC)의 카드 거래내역을 외부 카드사 페이징 스펙에 맞춰 전량 수집한다.
      */
-    List<ExternalTransaction> fetchTransactions(String plainCardToken, Instant from, Instant to);
+    List<ExternalTransaction> fetchTransactions(Long userId, String plainCardToken, Instant from, Instant to);
 }

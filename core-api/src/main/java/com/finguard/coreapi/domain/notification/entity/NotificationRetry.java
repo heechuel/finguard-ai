@@ -38,6 +38,10 @@ import lombok.NoArgsConstructor;
                 @Index(
                         name = "idx_notification_retries_status_next_retry",
                         columnList = "status, next_retry_at"
+                ),
+                @Index(
+                        name = "idx_notification_retries_status_lease",
+                        columnList = "status, processing_expires_at"
                 )
         }
 )
@@ -71,6 +75,9 @@ public class NotificationRetry extends BaseTimeEntity {
     @Column(name = "next_retry_at", nullable = false)
     private Instant nextRetryAt;
 
+    @Column(name = "processing_expires_at")
+    private Instant processingExpiresAt;
+
     @Column(name = "last_error_message", length = 500)
     private String lastErrorMessage;
 
@@ -98,13 +105,15 @@ public class NotificationRetry extends BaseTimeEntity {
         return new NotificationRetry(alert, channel, DEFAULT_MAX_RETRIES, nextRetryAt);
     }
 
-    public void markProcessing() {
+    public void markProcessing(Instant leaseExpiresAt) {
         this.status = NotificationStatus.PROCESSING;
+        this.processingExpiresAt = leaseExpiresAt;
     }
 
     public void markSent(Instant sentAt) {
         this.status = NotificationStatus.SENT;
         this.sentAt = sentAt;
+        this.processingExpiresAt = null;
         this.lastErrorMessage = null;
     }
 
@@ -113,6 +122,7 @@ public class NotificationRetry extends BaseTimeEntity {
      */
     public void recordFailure(String errorMessage, Instant nextRetryAt) {
         this.retryCount++;
+        this.processingExpiresAt = null;
         this.lastErrorMessage = truncateError(errorMessage);
         if (this.retryCount >= this.maxRetries) {
             this.status = NotificationStatus.DEAD_LETTER;
@@ -127,6 +137,7 @@ public class NotificationRetry extends BaseTimeEntity {
      */
     public void cancelForInactiveUser(String reason) {
         this.status = NotificationStatus.DEAD_LETTER;
+        this.processingExpiresAt = null;
         this.lastErrorMessage = truncateError(reason);
     }
 

@@ -11,7 +11,12 @@ public record ExternalCardProperties(
         int syncPageSize,
         int syncOverlapSeconds,
         int connectTimeoutMs,
-        int readTimeoutMs
+        int readTimeoutMs,
+        int maxSyncPages,
+        int maxSyncPageItems,
+        int maxSyncTotalTransactions,
+        long syncDeadlineMs,
+        int perUserMaxConcurrentCalls
 ) {
     public ExternalCardProperties {
         if (syncPageSize <= 0) {
@@ -25,6 +30,21 @@ public record ExternalCardProperties(
         }
         if (readTimeoutMs <= 0) {
             readTimeoutMs = 2_000;
+        }
+        if (maxSyncPages <= 0) {
+            maxSyncPages = 100;
+        }
+        if (maxSyncPageItems <= 0) {
+            maxSyncPageItems = 500;
+        }
+        if (maxSyncTotalTransactions <= 0) {
+            maxSyncTotalTransactions = 5_000;
+        }
+        if (syncDeadlineMs <= 0) {
+            syncDeadlineMs = 15_000L;
+        }
+        if (perUserMaxConcurrentCalls <= 0) {
+            perUserMaxConcurrentCalls = 2;
         }
     }
 }

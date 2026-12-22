@@ -167,6 +167,7 @@ public class TransactionQueryRepositoryImpl implements TransactionQueryRepositor
                 .from(transaction)
                 .where(
                         transaction.user.id.eq(userId),
+                        transaction.status.in(TransactionStatus.APPROVED, TransactionStatus.CANCELED),
                         transactedAtGoe(periodFrom),
                         transactedAtLt(periodToExclusive)
                 )
@@ -237,7 +238,15 @@ public class TransactionQueryRepositoryImpl implements TransactionQueryRepositor
         if (keyword == null || keyword.isBlank()) {
             return null;
         }
-        return transaction.merchantName.containsIgnoreCase(keyword.trim());
+        String escaped = escapeLikeWildcards(keyword.trim().toLowerCase(java.util.Locale.ROOT));
+        return transaction.merchantName.lower().like("%" + escaped + "%", '!');
+    }
+
+    private static String escapeLikeWildcards(String raw) {
+        return raw
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
     }
 
     private BooleanExpression amountGoe(Long minAmount) {

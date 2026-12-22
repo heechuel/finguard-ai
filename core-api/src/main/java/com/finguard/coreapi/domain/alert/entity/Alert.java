@@ -15,6 +15,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -27,6 +28,12 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(
         name = "alerts",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_alerts_transaction_type",
+                        columnNames = {"transaction_id", "alert_type"}
+                )
+        },
         indexes = {
                 @Index(
                         name = "idx_alerts_user_status_created",

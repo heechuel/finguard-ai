@@ -31,10 +31,25 @@ public class NotificationRetryScheduler {
     }
 
     public int processDueRetries(Instant referenceTime) {
-        List<Long> dueIds = persistenceService.findDueRetryIds(referenceTime, properties.retryBatchSize());
-        for (Long retryId : dueIds) {
-            dispatchService.dispatch(retryId);
+        try {
+            int recovered = persistenceService.recoverExpiredLeases(referenceTime);
+            if (recovered > 0) {
+                log.warn("만료된 PROCESSING 알림 리스 회수 완료: recoveredCount={}", recovered);
+            }
+        } catch (RuntimeException ex) {
+            log.error("만료된 PROCESSING 알림 리스 회수 중 오류 발생", ex);
         }
-        return dueIds.size();
+
+        List<Long> dueIds = persistenceService.findDueRetryIds(referenceTime, properties.retryBatchSize());
+        int processed = 0;
+        for (Long retryId : dueIds) {
+            try {
+                dispatchService.dispatch(retryId);
+                processed++;
+            } catch (RuntimeException ex) {
+                log.error("개별 알림 재시도 처리 중 오류 발생(배치 격리): retryId={}", retryId, ex);
+            }
+        }
+        return processed;
     }
 }
